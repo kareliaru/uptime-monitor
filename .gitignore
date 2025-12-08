@@ -1,0 +1,4 @@
+node_modules/
+.env
+uptime.log
+hourly-summary.json

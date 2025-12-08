@@ -1,0 +1,14 @@
+{
+  "name": "uptime-monitoring",
+  "version": "1.0.0",
+  "description": "Uptime monitor for Quickex / Revbit / Swapgate",
+  "main": "uptime-monitor.js",
+  "type": "module",
+  "scripts": {
+    "start": "node uptime-monitor.js"
+  },
+  "dependencies": {
+    "axios": "^1.6.8",
+    "dotenv": "^16.4.5"
+  }
+}
