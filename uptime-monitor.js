@@ -5,7 +5,7 @@ import fs from "fs";
 import dotenv from "dotenv";
 dotenv.config();
 
-
+const TOTAL_RUNS = parseInt(process.env.TOTAL_RUNS || "59", 10);
 const URLS = process.env.UPTIME_URLS?.split(",");
 
 if (!URLS?.length) {
@@ -26,23 +26,24 @@ function log(msg) {
 }
 
 async function sendSlack(text) {
-  if (!SLACK_HOOK) {
-    log("Slack disabled (SLACK_HOOK not set)");
-    return;
-  }
+  // if (!SLACK_HOOK) {
+  //   log("Slack disabled (SLACK_HOOK not set)");
+  //   return;
+  // }
 
-  try {
-    await fetch(SLACK_HOOK, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        channel: SLACK_CHANNEL,
-        text
-      })
-    });
-  } catch (err) {
-    log("Slack error: " + err.message);
-  }
+  // try {
+  //   await fetch(SLACK_HOOK, {
+  //     method: "POST",
+  //     headers: { "Content-Type": "application/json" },
+  //     body: JSON.stringify({
+  //       channel: SLACK_CHANNEL,
+  //       text
+  //     })
+  //   });
+  // } catch (err) {
+  //   log("Slack error: " + err.message);
+  // }
+  log(`[Slack disabled] → ${text}`);
 }
 
 const httpAgent = new http.Agent({ keepAlive: false });
@@ -174,9 +175,9 @@ async function start() {
       await checkUrl(url);
     }
 
-    log(`Run ${runCount}/60 completed`);
+    log(`Run ${runCount}/${TOTAL_RUNS} completed`);
 
-    if (runCount >= 60) {
+    if (runCount >= TOTAL_RUNS) {
       clearInterval(interval);
       await sendHourlySummary();
       log("Мониторинг завершён");
