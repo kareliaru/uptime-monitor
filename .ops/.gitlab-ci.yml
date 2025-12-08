@@ -4,6 +4,7 @@ stages:
 uptime_monitor:
   stage: monitor
   image: node:20
+  resource_group: uptime-monitor
   script:
     - npm ci
     - echo "Starting uptime monitor..."
@@ -16,4 +17,8 @@ uptime_monitor:
       - hourly-summary.json
   rules:
     - if: '$CI_PIPELINE_SOURCE == "web"'
+      when: always
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: always
+    - when: never   
+
