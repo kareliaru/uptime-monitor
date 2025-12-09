@@ -8,7 +8,6 @@ uptime_monitor:
   timeout: 2h  
   before_script:
     - npm ci
-    - npx playwright install --with-deps
   script:
     - echo "Starting uptime monitor..."
     - node uptime-monitor.js
