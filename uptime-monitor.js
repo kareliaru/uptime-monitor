@@ -7,7 +7,7 @@ dotenv.config();
 const URLS = process.env.UPTIME_URLS?.split(",").map(x => x.trim()).filter(Boolean);
 const ITERATIONS = Number(process.env.TOTAL_RUNS || "57");
 const SLACK_HOOK = process.env.SLACK_HOOK;
-const SLACK_CHANNEL = "#allure-reporter";
+const SLACK_CHANNEL = "#uptime-monitor";
 
 if (!URLS || URLS.length === 0) {
   console.error("❌ ERROR: UPTIME_URLS env variable is empty!");
