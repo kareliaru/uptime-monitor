@@ -8,9 +8,11 @@
     "start": "node uptime-monitor.js"
   },
   "dependencies": {
-    "dotenv": "^16.4.5"
-  },
-  "devDependencies": {
-    "@playwright/test": "^1.57.0"
-  }
+  "dotenv": "^16.4.5",
+  "playwright": "^1.57.0"
+},
+"devDependencies": {
+  "@playwright/test": "^1.57.0"
+}
+
 }

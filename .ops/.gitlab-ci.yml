@@ -3,12 +3,11 @@ stages:
 
 uptime_monitor:
   stage: monitor
-  image: node:20
+  image: mcr.microsoft.com/playwright:v1.55.0-jammy
   resource_group: uptime-monitor
-  timeout: 2h  
-  before_script:
-    - npm ci
+  timeout: 2h
   script:
+    - npm ci
     - echo "Starting uptime monitor..."
     - node uptime-monitor.js
   artifacts:
@@ -23,4 +22,3 @@ uptime_monitor:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
       when: always
     - when: never
-
