@@ -5,8 +5,11 @@ uptime_monitor:
   stage: monitor
   image: node:20
   resource_group: uptime-monitor
-  script:
+  timeout: 2h  
+  before_script:
     - npm ci
+    - npx playwright install --with-deps
+  script:
     - echo "Starting uptime monitor..."
     - node uptime-monitor.js
   artifacts:
@@ -20,5 +23,5 @@ uptime_monitor:
       when: always
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
       when: always
-    - when: never   
+    - when: never
 
