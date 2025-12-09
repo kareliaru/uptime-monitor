@@ -1,117 +1,129 @@
-import axios from "axios";
-import http from "http";
-import https from "https";
-import fs from "fs";
+import { request } from "@playwright/test";
 import dotenv from "dotenv";
+import fs from "fs";
+
 dotenv.config();
 
-const TOTAL_RUNS = parseInt(process.env.TOTAL_RUNS || "59", 10);
-const URLS = process.env.UPTIME_URLS?.split(",");
 
-if (!URLS?.length) {
-  console.error("❌ ERROR: UPTIME_URLS is empty!");
+const URLS = process.env.UPTIME_URLS
+  ?.split(",")
+  .map(u => u.trim())
+  .filter(Boolean);
+
+const ITERATIONS = Number(process.env.TOTAL_RUNS || "57");
+const SLACK_HOOK = process.env.SLACK_HOOK;
+const SLACK_CHANNEL = "#allure-reporter";
+
+if (!URLS || URLS.length === 0) {
+  console.error("❌ ERROR: UPTIME_URLS env variable is empty!");
   process.exit(1);
 }
 
-const SLACK_HOOK = process.env.SLACK_HOOK || null;
-const SLACK_CHANNEL = "#allure-reporter";
-
-const LOG_FILE = "uptime.log";
-fs.writeFileSync(LOG_FILE, "🚀 Uptime monitor started\n");
+console.log("Мониторинг URL:", URLS.join(", "));
+console.log("Итераций:", ITERATIONS);
 
 
-function log(msg) {
-  console.log(msg);
-  fs.appendFileSync(LOG_FILE, msg + "\n");
-}
-
-async function sendSlack(text) {
-  // if (!SLACK_HOOK) {
-  //   log("Slack disabled (SLACK_HOOK not set)");
-  //   return;
-  // }
-
-  // try {
-  //   await fetch(SLACK_HOOK, {
-  //     method: "POST",
-  //     headers: { "Content-Type": "application/json" },
-  //     body: JSON.stringify({
-  //       channel: SLACK_CHANNEL,
-  //       text
-  //     })
-  //   });
-  // } catch (err) {
-  //   log("Slack error: " + err.message);
-  // }
-  log(`[Slack disabled] → ${text}`);
-}
-
-const httpAgent = new http.Agent({ keepAlive: false });
-const httpsAgent = new https.Agent({ keepAlive: false });
-
-const client = axios.create({
-  timeout: 8000,
-  httpAgent,
-  httpsAgent,
-  validateStatus: () => true,
-  headers: {
-    "User-Agent":
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7",
-    "Upgrade-Insecure-Requests": "1"
-  }
-});
-
-function addNoCache(url) {
-  const t = `uptime=${Date.now()}`;
-  return url.includes("?") ? `${url}&${t}` : `${url}?${t}`;
-}
+const CHECK_INTERVAL = 60 * 1000;
+const ALERT_AFTER_FAILS = 5;
+const FRONT_MARKER = '<div id="__nuxt">'; // nuxt marker
+const MIN_HTML = 5000;
 
 let stats = {};
+let runCount = 0;
 
 for (const url of URLS) {
   stats[url] = {
-    upMinutes: 0,
-    downMinutes: 0,
+    ok: 0,
+    serverFail: 0,
+    frontFail: 0,
     consecutiveFails: 0,
-    isDown: false
+    isDown: false,
   };
 }
 
-let runCount = 0;
+
+function log(...args) {
+  const line = args.join(" ");
+  console.log(line);
+  fs.appendFileSync("uptime.log", line + "\n");
+}
+
+async function sendSlack(text) {
+  if (!SLACK_HOOK) {
+    log("[Slack disabled] →", text);
+    return;
+  }
+
+  try {
+    await fetch(SLACK_HOOK, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, channel: SLACK_CHANNEL })
+    });
+  } catch (err) {
+    log("Slack error:", err.message);
+  }
+}
+
+// случайное значение в query, чтобы обходить кэш
+function addNoCache(url) {
+  const suffix = `uptime=${Date.now()}`;
+  return url.includes("?") ? `${url}&${suffix}` : `${url}?${suffix}`;
+}
 
 async function checkUrl(url) {
+  const ctx = await request.newContext({
+    extraHTTPHeaders: {
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+        "(KHTML, like Gecko) Chrome/120 Safari/537.36",
+      "Accept": "text/html,application/xhtml+xml",
+      "Accept-Language": "ru,en;q=0.9",
+      "Cache-Control": "no-cache",
+      "Pragma": "no-cache",
+    }
+  });
+
   let fail = false;
-  let reason = "OK";
+  let reason = null;
 
   const target = addNoCache(url);
 
   try {
-    const res = await client.get(target);
+    const res = await ctx.get(target, { timeout: 8000 });
 
-    // Backend 
-    if (res.status >= 500) {
+    const status = res.status();
+    const html = await res.text();
+
+    // ---- 5xx backend ----
+    if (status >= 500) {
       fail = true;
       reason = "BACKEND_5XX";
     }
 
-    // Front 
-    else if (res.status >= 200 && res.status < 300) {
-      const html = res.data;
-
-      if (typeof html !== "string" || html.length < 5000) {
-        fail = true;
-        reason = "HTML_TOO_SMALL";
-      } else if (!html.includes('<div id="__nuxt">')) {
-        fail = true;
-        reason = "FRONT_MARKER_NOT_FOUND";
-      }
+   
+    else if (status >= 400 && status < 500) {
+      stats[url].ok++;
+      reason = `HTTP_${status}`;
     }
 
-    // 403, 404, 401 → считаем доступным (backend жив)
-    else if (res.status >= 400 && res.status < 500) {
-      reason = `HTTP_${res.status}`;
+   
+    else if (status >= 200 && status < 300) {
+
+      if (!html || html.length < MIN_HTML) {
+        fail = true;
+        reason = "HTML_TOO_SMALL";
+        stats[url].frontFail++;
+      }
+      else if (!html.includes(FRONT_MARKER)) {
+        fail = true;
+        reason = "FRONT_MARKER_NOT_FOUND";
+        stats[url].frontFail++;
+      }
+      else {
+        reason = "OK";
+        stats[url].ok++;
+      }
     }
 
   } catch (err) {
@@ -121,23 +133,19 @@ async function checkUrl(url) {
 
   log(`[${new Date().toLocaleTimeString()}] ${url} → ${reason}`);
 
+ 
   if (fail) {
-    stats[url].downMinutes++;
+    stats[url].serverFail++;
     stats[url].consecutiveFails++;
 
-    // авария — 5 минут подряд
-    if (!stats[url].isDown && stats[url].consecutiveFails >= 5) {
+    if (!stats[url].isDown && stats[url].consecutiveFails >= ALERT_AFTER_FAILS) {
       stats[url].isDown = true;
-
-      await sendSlack(
-        `🚨 *${url} недоступен последние 5 минут*\nПричина: *${reason}*`
-      );
+      await sendSlack(`🚨 *${url} недоступен ${ALERT_AFTER_FAILS} минут подряд*\nПричина: *${reason}*`);
     }
+  }
 
-  } else {
-    stats[url].upMinutes++;
-    
-    
+
+  else {
     if (stats[url].isDown) {
       stats[url].isDown = false;
       await sendSlack(`🟢 *${url} восстановил работу*`);
@@ -145,28 +153,41 @@ async function checkUrl(url) {
 
     stats[url].consecutiveFails = 0;
   }
+
+  await ctx.dispose();
 }
 
 async function sendHourlySummary() {
-  let text = `*Uptime Summary — последний час*\n\n`;
+  let summary = `*Uptime Report — за последний час*\n\n`;
+
+  let json = {};
 
   for (const url of URLS) {
     const s = stats[url];
+    const downMinutes = s.serverFail + s.frontFail;
 
-    if (s.downMinutes === 0) {
-      text += `🟢 *${url}* — OK\n`;
+    if (downMinutes === 0) {
+      summary += `🟢 ${url} — OK\n`;
     } else {
-      text += `🔴 *${url}* — был недоступен *${s.downMinutes} минут*\n`;
+      summary += `🔴 ${url} — недоступен *${downMinutes} минут*\n`;
     }
+
+    json[url] = {
+      ok: s.ok,
+      serverFail: s.serverFail,
+      frontFail: s.frontFail,
+      downMinutes
+    };
   }
 
-  await sendSlack(text);
+  fs.writeFileSync("hourly-summary.json", JSON.stringify(json, null, 2));
 
-  fs.writeFileSync("hourly-summary.json", JSON.stringify(stats, null, 2));
+  await sendSlack(summary);
+  log("Сводка отправлена");
 }
 
 async function start() {
-  log("Мониторинг URL: " + URLS.join(", "));
+  log("Запуск мониторинга…");
 
   const interval = setInterval(async () => {
     runCount++;
@@ -175,16 +196,16 @@ async function start() {
       await checkUrl(url);
     }
 
-    log(`Run ${runCount}/${TOTAL_RUNS} completed`);
+    log(`Run ${runCount}/${ITERATIONS} completed`);
 
-    if (runCount >= TOTAL_RUNS) {
+    if (runCount >= ITERATIONS) {
       clearInterval(interval);
       await sendHourlySummary();
       log("Мониторинг завершён");
       process.exit(0);
     }
 
-  }, 60 * 1000);
+  }, CHECK_INTERVAL);
 }
 
 start();
