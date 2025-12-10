@@ -3,11 +3,12 @@ import dotenv from "dotenv";
 import fs from "fs";
 dotenv.config();
 
-
 const URLS = process.env.UPTIME_URLS?.split(",").map(x => x.trim()).filter(Boolean);
 const ITERATIONS = Number(process.env.TOTAL_RUNS || "57");
 const SLACK_HOOK = process.env.SLACK_HOOK;
-const SLACK_CHANNEL = "#uptime-monitor";
+
+const SLACK_CHANNEL_SUMMARY = "#uptime-monitor";
+const SLACK_CHANNEL_ALERT = "#alert-uptime-monitor";
 
 if (!URLS || URLS.length === 0) {
   console.error("❌ ERROR: UPTIME_URLS env variable is empty!");
@@ -23,7 +24,6 @@ const ALERT_AFTER_FAILS = 5;
 const FRONT_MARKER = '<div id="__nuxt">';
 const MIN_HTML = 5000;
 
-// Статистика
 let stats = {};
 let runCount = 0;
 
@@ -43,27 +43,23 @@ function log(...args) {
   fs.appendFileSync("uptime.log", line + "\n");
 }
 
-async function sendSlack(text) {
-  // if (!SLACK_HOOK) {
-  //   log("[Slack disabled] → " + text);
-  //   return;
-  // }
 
-  // try {
-  //   await fetch(SLACK_HOOK, {
-  //     method: "POST",
-  //     headers: { "Content-Type": "application/json" },
-  //     body: JSON.stringify({
-  //       channel: SLACK_CHANNEL,
-  //       text
-  //     })
-  //   });
-  // } catch (err) {
-  //   log("Slack error: " + err.message);
-  // }
-  log("[Slack disabled] → " + text);
+async function sendSlack(text, channel) {
+  if (!SLACK_HOOK) {
+    log(`[Slack disabled → ${channel}] ${text}`);
+    return;
+  }
+
+  try {
+    await fetch(SLACK_HOOK, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ channel, text })
+    });
+  } catch (err) {
+    log("Slack error:", err.message);
+  }
 }
-
 
 function addNoCache(url) {
   return url.includes("?")
@@ -76,24 +72,20 @@ async function checkBackend(ctx, url) {
     const res = await ctx.get(addNoCache(url), { timeout: 8000 });
     const status = res.status();
 
-   
     if (status >= 400) {
       return { ok: false, reason: `HTTP_${status}` };
     }
 
-   
     if (status >= 200 && status < 300) {
       return { ok: true, reason: "OK" };
     }
 
-  
     return { ok: false, reason: `HTTP_${status}` };
 
   } catch {
     return { ok: false, reason: "TIMEOUT_OR_DNS" };
   }
 }
-
 
 async function checkFrontend(browserContext, url) {
   const page = await browserContext.newPage();
@@ -111,13 +103,11 @@ async function checkFrontend(browserContext, url) {
 
     const html = await page.content();
 
-    
     if (!html || html.length < MIN_HTML) {
       await page.close();
       return { ok: false, reason: "HTML_TOO_SMALL" };
     }
 
-   
     if (!html.includes(FRONT_MARKER)) {
       await page.close();
       return { ok: false, reason: "NO_NUXT_MARKER" };
@@ -132,19 +122,22 @@ async function checkFrontend(browserContext, url) {
   }
 }
 
-
 async function sendHourlySummary() {
   let summary = `*Uptime Report — последний час*\n\n`;
   let json = {};
+  let alertMessages = [];
 
   for (const url of URLS) {
     const s = stats[url];
     const downMinutes = s.serverFail + s.frontFail;
 
-    summary +=
-      downMinutes === 0
-        ? `🟢 ${url} — OK\n`
-        : `🔴 ${url} — недоступен *${downMinutes} минут*\n`;
+    if (downMinutes === 0) {
+      summary += `🟢 ${url} — OK\n`;
+    } else {
+      const line = `🔴 ${url} — недоступен *${downMinutes} минут*\n`;
+      summary += line;
+      alertMessages.push(line);
+    }
 
     json[url] = {
       ok: s.ok,
@@ -155,7 +148,15 @@ async function sendHourlySummary() {
   }
 
   fs.writeFileSync("hourly-summary.json", JSON.stringify(json, null, 2));
-  await sendSlack(summary);
+
+  // Summary → #uptime-monitor
+  await sendSlack(summary, SLACK_CHANNEL_SUMMARY);
+
+  // Если есть проблемы —  отправляем в alert-канал
+  for (const line of alertMessages) {
+    await sendSlack(line, SLACK_CHANNEL_ALERT);
+  }
+
   log("Сводка отправлена");
 }
 
@@ -169,12 +170,10 @@ async function start() {
   const interval = setInterval(async () => {
     runCount++;
 
-    
     const ctx = await request.newContext({
       extraHTTPHeaders: {
         "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-          "(KHTML, like Gecko) Chrome/120 Safari/537.36",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36",
         "Accept": "text/html,application/xhtml+xml",
         "Accept-Language": "ru,en;q=0.9",
         "Cache-Control": "no-cache",
@@ -193,14 +192,17 @@ async function start() {
 
         if (!stats[url].isDown && stats[url].consecutiveFails >= ALERT_AFTER_FAILS) {
           stats[url].isDown = true;
-          await sendSlack(`🚨 *${url} недоступен 5 минут подряд!*\nПричина: *${backend.reason}*`);
+          await sendSlack(
+            `🚨 *${url} недоступен 5 минут подряд!*\nПричина: *${backend.reason}*`,
+            SLACK_CHANNEL_ALERT
+          );
         }
         continue;
       }
 
       // FRONTEND
       const front = await checkFrontend(browserContext, url);
-      log(`[${new Date().toLocaleTimeString()}] ${url} →  ${front.reason}`);
+      log(`[${new Date().toLocaleTimeString()}] ${url} → ${front.reason}`);
 
       if (!front.ok) {
         stats[url].frontFail++;
@@ -208,12 +210,15 @@ async function start() {
 
         if (!stats[url].isDown && stats[url].consecutiveFails >= ALERT_AFTER_FAILS) {
           stats[url].isDown = true;
-          await sendSlack(`🚨 *${url} недоступен 5 минут подряд!*\nПричина: *${front.reason}*`);
+          await sendSlack(
+            `🚨 *${url} недоступен 5 минут подряд!*\nПричина: *${front.reason}*`,
+            SLACK_CHANNEL_ALERT
+          );
         }
       } else {
         if (stats[url].isDown) {
           stats[url].isDown = false;
-          await sendSlack(`🟢 *${url} восстановил работу*`);
+          await sendSlack(`🟢 *${url} восстановил работу*`, SLACK_CHANNEL_ALERT);
         }
 
         stats[url].consecutiveFails = 0;
@@ -236,4 +241,3 @@ async function start() {
 }
 
 start();
-
