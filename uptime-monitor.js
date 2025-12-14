@@ -134,7 +134,7 @@ async function sendHourlySummary() {
     if (downMinutes === 0) {
       summary += `🟢 ${url} — OK\n`;
     } else {
-      const line = `🔴 ${url} — недоступен *${downMinutes} минут*\n`;
+      const line = `🔴 ${url} — недоступен *${downMinutes} мин.*\n`;
       summary += line;
       alertMessages.push(line);
     }
@@ -152,7 +152,6 @@ async function sendHourlySummary() {
   // Summary → #uptime-monitor
   await sendSlack(summary, SLACK_CHANNEL_SUMMARY);
 
-  // Если есть проблемы —  отправляем в alert-канал
   for (const line of alertMessages) {
     await sendSlack(line, SLACK_CHANNEL_ALERT);
   }
