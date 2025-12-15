@@ -6,9 +6,9 @@ dotenv.config();
 const URLS = process.env.UPTIME_URLS?.split(",").map(x => x.trim()).filter(Boolean);
 const ITERATIONS = Number(process.env.TOTAL_RUNS || "57");
 const SLACK_HOOK = process.env.SLACK_HOOK;
+
 const CI_JOB_ID = process.env.CI_JOB_ID || "local";
 const CI_JOB_URL = process.env.CI_JOB_URL || "";
-
 
 const SLACK_CHANNEL_SUMMARY = "#uptime-monitor";
 const SLACK_CHANNEL_ALERT = "#alert-uptime-monitor";
@@ -46,7 +46,6 @@ function log(...args) {
   fs.appendFileSync("uptime.log", line + "\n");
 }
 
-
 async function sendSlack(text, channel) {
   if (!SLACK_HOOK) {
     log(`[Slack disabled → ${channel}] ${text}`);
@@ -76,17 +75,13 @@ async function checkBackend(ctx, url) {
     const status = res.status();
 
     if (status >= 400) {
-      return { ok: false, reason: `HTTP_${status}` };
+      return { ok: false, realDown: true, reason: `HTTP_${status}` };
     }
 
-    if (status >= 200 && status < 300) {
-      return { ok: true, reason: "OK" };
-    }
-
-    return { ok: false, reason: `HTTP_${status}` };
+    return { ok: true, realDown: false, reason: "OK" };
 
   } catch {
-    return { ok: false, reason: "TIMEOUT_OR_DNS" };
+    return { ok: false, realDown: false, reason: "TIMEOUT_OR_DNS" };
   }
 }
 
@@ -101,39 +96,39 @@ async function checkFrontend(browserContext, url) {
 
     if (!res || !res.ok()) {
       await page.close();
-      return { ok: false, reason: `HTTP_${res?.status?.() || "NO_RESPONSE"}` };
+      return { ok: false, realDown: true, reason: `HTTP_${res?.status?.() || "NO_RESPONSE"}` };
     }
 
     const html = await page.content();
 
     if (!html || html.length < MIN_HTML) {
       await page.close();
-      return { ok: false, reason: "HTML_TOO_SMALL" };
+      return { ok: false, realDown: true, reason: "HTML_TOO_SMALL" };
     }
 
     if (!html.includes(FRONT_MARKER)) {
       await page.close();
-      return { ok: false, reason: "NO_NUXT_MARKER" };
+      return { ok: false, realDown: true, reason: "NO_NUXT_MARKER" };
     }
 
     await page.close();
-    return { ok: true, reason: "OK" };
+    return { ok: true, realDown: false, reason: "OK" };
 
   } catch {
     await page.close();
-    return { ok: false, reason: "BROWSER_FAIL" };
+    return { ok: false, realDown: false, reason: "BROWSER_FAIL" };
   }
 }
 
 async function sendHourlySummary() {
   let summary =
-  `*Uptime Report — последний час*\n` +
-  `Job: ${CI_JOB_ID}` +
-  (CI_JOB_URL ? ` | <${CI_JOB_URL}|open logs>` : "") +
-  `\n\n`;
+    `*Uptime Report — последний час*\n` +
+    `Job: ${CI_JOB_ID}` +
+    (CI_JOB_URL ? ` | <${CI_JOB_URL}|open logs>` : "") +
+    `\n\n`;
 
+  let alertLines = [];
   let json = {};
-  let alertMessages = [];
 
   for (const url of URLS) {
     const s = stats[url];
@@ -144,7 +139,7 @@ async function sendHourlySummary() {
     } else {
       const line = `🔴 ${url} — недоступен *${downMinutes} мин.*\n`;
       summary += line;
-      alertMessages.push(line);
+      alertLines.push(line);
     }
 
     json[url] = {
@@ -157,10 +152,9 @@ async function sendHourlySummary() {
 
   fs.writeFileSync("hourly-summary.json", JSON.stringify(json, null, 2));
 
-  // Summary → #uptime-monitor
   await sendSlack(summary, SLACK_CHANNEL_SUMMARY);
 
-  for (const line of alertMessages) {
+  for (const line of alertLines) {
     await sendSlack(line, SLACK_CHANNEL_ALERT);
   }
 
@@ -192,7 +186,7 @@ async function start() {
       // BACKEND
       const backend = await checkBackend(ctx, url);
 
-      if (!backend.ok) {
+      if (backend.realDown) {
         stats[url].serverFail++;
         stats[url].consecutiveFails++;
         log(`[${new Date().toLocaleTimeString()}] ${url} → ${backend.reason}`);
@@ -207,34 +201,35 @@ async function start() {
         continue;
       }
 
-      // FRONTEND
-      const front = await checkFrontend(browserContext, url);
-      log(`[${new Date().toLocaleTimeString()}] ${url} → ${front.reason}`);
+      // FRONTEND проверяем только если backend OK
+      if (backend.ok) {
+        const front = await checkFrontend(browserContext, url);
+        log(`[${new Date().toLocaleTimeString()}] ${url} → ${front.reason}`);
 
-      if (!front.ok) {
-        stats[url].frontFail++;
-        stats[url].consecutiveFails++;
+        if (front.realDown) {
+          stats[url].frontFail++;
+          stats[url].consecutiveFails++;
 
-        if (!stats[url].isDown && stats[url].consecutiveFails >= ALERT_AFTER_FAILS) {
-          stats[url].isDown = true;
-          await sendSlack(
-            `🚨 *${url} недоступен 5 минут подряд!*\nПричина: *${front.reason}*`,
-            SLACK_CHANNEL_ALERT
-          );
+          if (!stats[url].isDown && stats[url].consecutiveFails >= ALERT_AFTER_FAILS) {
+            stats[url].isDown = true;
+            await sendSlack(
+              `🚨 *${url} недоступен 5 минут подряд!*\nПричина: *${front.reason}*`,
+              SLACK_CHANNEL_ALERT
+            );
+          }
+        } else {
+          if (stats[url].isDown) {
+            stats[url].isDown = false;
+            await sendSlack(`🟢 *${url} восстановил работу*`, SLACK_CHANNEL_ALERT);
+          }
+
+          stats[url].consecutiveFails = 0;
+          stats[url].ok++;
         }
-      } else {
-        if (stats[url].isDown) {
-          stats[url].isDown = false;
-          await sendSlack(`🟢 *${url} восстановил работу*`, SLACK_CHANNEL_ALERT);
-        }
-
-        stats[url].consecutiveFails = 0;
-        stats[url].ok++;
       }
     }
 
     await ctx.dispose();
-
     log(`Run ${runCount}/${ITERATIONS} completed`);
 
     if (runCount >= ITERATIONS) {
