@@ -6,6 +6,9 @@ dotenv.config();
 const URLS = process.env.UPTIME_URLS?.split(",").map(x => x.trim()).filter(Boolean);
 const ITERATIONS = Number(process.env.TOTAL_RUNS || "57");
 const SLACK_HOOK = process.env.SLACK_HOOK;
+const CI_JOB_ID = process.env.CI_JOB_ID || "local";
+const CI_JOB_URL = process.env.CI_JOB_URL || "";
+
 
 const SLACK_CHANNEL_SUMMARY = "#uptime-monitor";
 const SLACK_CHANNEL_ALERT = "#alert-uptime-monitor";
@@ -123,7 +126,12 @@ async function checkFrontend(browserContext, url) {
 }
 
 async function sendHourlySummary() {
-  let summary = `*Uptime Report — последний час*\n\n`;
+  let summary =
+  `*Uptime Report — последний час*\n` +
+  `Job: ${CI_JOB_ID}` +
+  (CI_JOB_URL ? ` | <${CI_JOB_URL}|open logs>` : "") +
+  `\n\n`;
+
   let json = {};
   let alertMessages = [];
 
