@@ -3,7 +3,7 @@ import dotenv from "dotenv";
 import fs from "fs";
 dotenv.config();
 
-const URLS = process.env.UPTIME_URLS?.split(",").map(x => x.trim()).filter(Boolean);
+const URLS = process.env.UPTIME_URLS_B?.split(",").map(x => x.trim()).filter(Boolean);
 const ITERATIONS = Number(process.env.TOTAL_RUNS || "57");
 const SLACK_HOOK = process.env.SLACK_HOOK;
 
@@ -14,7 +14,7 @@ const SLACK_CHANNEL_SUMMARY = "#uptime-monitor";
 const SLACK_CHANNEL_ALERT = "#alert-uptime-monitor";
 
 if (!URLS || URLS.length === 0) {
-  console.error("❌ ERROR: UPTIME_URLS env variable is empty!");
+  console.error("❌ ERROR: UPTIME_URLS_A env variable is empty!");
   process.exit(1);
 }
 
@@ -43,7 +43,7 @@ for (const url of URLS) {
 function log(...args) {
   const line = args.join(" ");
   console.log(line);
-  fs.appendFileSync("uptime.log", line + "\n");
+  fs.appendFileSync("uptime-B.log", line + "\n");
 }
 
 async function sendSlack(text, channel) {
@@ -65,8 +65,8 @@ async function sendSlack(text, channel) {
 
 function addNoCache(url) {
   return url.includes("?")
-    ? `${url}&uptime=${Date.now()}`
-    : `${url}?uptime=${Date.now()}`;
+    ? `${url}&uptime-B=${Date.now()}`
+    : `${url}?uptime-B=${Date.now()}`;
 }
 
 async function checkBackend(ctx, url) {
@@ -91,7 +91,7 @@ async function checkFrontend(browserContext, url) {
   try {
     const res = await page.goto(addNoCache(url), {
       waitUntil: "domcontentloaded",
-      timeout: 20000
+      timeout: 12000
     });
 
     if (!res || !res.ok()) {
@@ -121,8 +121,8 @@ async function checkFrontend(browserContext, url) {
 }
 
 async function sendHourlySummary() {
-  let summary =
-    `*Uptime Report — последний час*\n` +
+  let summary_B =
+    `*Uptime Report 🅱️ — последний час*\n` +
     `Job: ${CI_JOB_ID}` +
     (CI_JOB_URL ? ` | <${CI_JOB_URL}|open logs>` : "") +
     `\n\n`;
@@ -135,10 +135,10 @@ async function sendHourlySummary() {
     const downMinutes = s.serverFail + s.frontFail;
 
     if (downMinutes === 0) {
-      summary += `🟢 ${url} — OK\n`;
+      summary_B += `🟢 ${url} — OK\n`;
     } else {
       const line = `🔴 ${url} — недоступен *${downMinutes} мин.*\n`;
-      summary += line;
+      summary_B += line;
       alertLines.push(line);
     }
 
@@ -150,9 +150,9 @@ async function sendHourlySummary() {
     };
   }
 
-  fs.writeFileSync("hourly-summary.json", JSON.stringify(json, null, 2));
+  fs.writeFileSync("hourly-summary-B.json", JSON.stringify(json, null, 2));
 
-  await sendSlack(summary, SLACK_CHANNEL_SUMMARY);
+  await sendSlack(summary_B, SLACK_CHANNEL_SUMMARY);
 
   for (const line of alertLines) {
     await sendSlack(line, SLACK_CHANNEL_ALERT);
