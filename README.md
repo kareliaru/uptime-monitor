@@ -5,6 +5,11 @@
 - quickex.io
 - revbit.net
 - swapgate.io
+- bitsz.io
+- ybex.io
+- marketexchange.io
+- dxspot.io
+- godbex.io
 
 Проверка выполняется **каждую минуту**, всего **60 итераций** (1 час).
 
