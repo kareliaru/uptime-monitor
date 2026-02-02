@@ -9,9 +9,9 @@ uptime_monitor:
   script:
     - npm ci
     - echo "Starting uptime monitor A..."
-    - node uptime-monitor-A.js > uptime-A.log 2>&1 &
+    - node uptime-monitor-A.js 2>&1 | tee uptime-A.log &
     - echo "Starting uptime monitor B..."
-    - node uptime-monitor-B.js > uptime-B.log 2>&1 &
+    - node uptime-monitor-B.js 2>&1 | tee uptime-B.log &
     - echo "Both monitors started. Waiting..."
     - wait
   artifacts:
