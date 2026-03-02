@@ -91,7 +91,7 @@ async function checkFrontend(browserContext, url) {
   try {
     const res = await page.goto(addNoCache(url), {
       waitUntil: "domcontentloaded",
-      timeout: 12000
+      timeout: 8000
     });
 
     if (!res || !res.ok()) {
@@ -122,7 +122,7 @@ async function checkFrontend(browserContext, url) {
 
 async function sendHourlySummary() {
   let summary_A =
-    `*Uptime Report 🅰️ — последний час*\n` +
+    `*Uptime Report Ⓐ — последний час*\n` +
     `Job: ${CI_JOB_ID}` +
     (CI_JOB_URL ? ` | <${CI_JOB_URL}|open logs>` : "") +
     `\n\n`;

@@ -10,6 +10,7 @@
 - marketexchange.io
 - dxspot.io
 - godbex.io
+- coinxes.io
 
 Проверка выполняется **каждую минуту**, всего **60 итераций** (1 час).
 
@@ -33,4 +34,8 @@
 - либо по расписанию
 
 ## Локальный запуск
-
+```bash
+node uptime-monitor-A.js
+node uptime-monitor-B.js
+node uptime-monitor-C.js
+```
