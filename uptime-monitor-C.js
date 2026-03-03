@@ -69,10 +69,30 @@ function addNoCache(url) {
     : `${url}?uptime-С=${Date.now()}`;
 }
 
+function timeoutPromise(ms, label) {
+  return new Promise(resolve =>
+    setTimeout(() => resolve({
+      ok: false,
+      realDown: true,
+      reason: label
+    }), ms)
+  );
+}
+
+
 async function checkBackend(ctx, url) {
   try {
-    const res = await ctx.get(addNoCache(url), { timeout: 8000 });
-    const status = res.status();
+    const result = await Promise.race([
+      ctx.get(addNoCache(url), { timeout: 8000 }),
+      timeoutPromise(8500, "BACKEND_TIMEOUT (over 8s)")
+    ]);
+
+    // если сработал timeoutPromise
+    if (!result || !result.status) {
+      return result;
+    }
+
+    const status = result.status();
 
     if (status >= 400) {
       return { ok: false, realDown: true, reason: `HTTP_${status}` };
@@ -81,7 +101,7 @@ async function checkBackend(ctx, url) {
     return { ok: true, realDown: false, reason: "OK" };
 
   } catch {
-    return { ok: false, realDown: false, reason: "TIMEOUT_OR_DNS" };
+    return { ok: false, realDown: true, reason: "BACKEND_TIMEOUT (over 8s)" };
   }
 }
 
@@ -89,34 +109,42 @@ async function checkFrontend(browserContext, url) {
   const page = await browserContext.newPage();
 
   try {
-    const res = await page.goto(addNoCache(url), {
-      waitUntil: "domcontentloaded",
-      timeout: 8000
-    });
+    const result = await Promise.race([
+      (async () => {
+        const res = await page.goto(addNoCache(url), {
+          waitUntil: "domcontentloaded",
+          timeout: 8000
+        });
 
-    if (!res || !res.ok()) {
-      await page.close();
-      return { ok: false, realDown: true, reason: `HTTP_${res?.status?.() || "NO_RESPONSE"}` };
-    }
+        if (!res || !res.ok()) {
+          return {
+            ok: false,
+            realDown: true,
+            reason: `HTTP_${res?.status?.() || "NO_RESPONSE"}`
+          };
+        }
 
-    const html = await page.content();
+        const html = await page.content();
 
-    if (!html || html.length < MIN_HTML) {
-      await page.close();
-      return { ok: false, realDown: true, reason: "HTML_TOO_SMALL" };
-    }
+        if (!html || html.length < MIN_HTML) {
+          return { ok: false, realDown: true, reason: "HTML_TOO_SMALL" };
+        }
 
-    if (!html.includes(FRONT_MARKER)) {
-      await page.close();
-      return { ok: false, realDown: true, reason: "NO_NUXT_MARKER" };
-    }
+        if (!html.includes(FRONT_MARKER)) {
+          return { ok: false, realDown: true, reason: "NO_NUXT_MARKER" };
+        }
+
+        return { ok: true, realDown: false, reason: "OK" };
+      })(),
+      timeoutPromise(8500, "FRONT_TIMEOUT (over 8s)")
+    ]);
 
     await page.close();
-    return { ok: true, realDown: false, reason: "OK" };
+    return result;
 
   } catch {
     await page.close();
-    return { ok: false, realDown: false, reason: "BROWSER_FAIL" };
+    return { ok: false, realDown: true, reason: "FRONT_TIMEOUT (over 8s)" };
   }
 }
 
