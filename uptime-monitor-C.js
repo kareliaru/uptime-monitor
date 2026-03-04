@@ -14,7 +14,7 @@ const SLACK_CHANNEL_SUMMARY = "#uptime-monitor";
 const SLACK_CHANNEL_ALERT = "#alert-uptime-monitor";
 
 if (!URLS || URLS.length === 0) {
-  console.error("❌ ERROR: UPTIME_URLS_A env variable is empty!");
+  console.error("❌ ERROR: UPTIME_URLS_C env variable is empty!");
   process.exit(1);
 }
 
@@ -36,7 +36,8 @@ for (const url of URLS) {
     serverFail: 0,
     frontFail: 0,
     consecutiveFails: 0,
-    isDown: false
+    isDown: false,
+    lastFailReason: null
   };
 }
 
@@ -165,7 +166,8 @@ async function sendHourlySummary() {
     if (downMinutes === 0) {
       summary_C += `🟢 ${url} — OK\n`;
     } else {
-      const line = `🔴 ${url} — недоступен *${downMinutes} мин.*\n`;
+      const reason = s.lastFailReason ? ` (*${s.lastFailReason}*)` : "";
+      const line = `🔴 ${url} — недоступен *${downMinutes} мин.*${reason}\n`;
       summary_C += line;
       alertLines.push(line);
     }
@@ -218,6 +220,7 @@ async function start() {
         stats[url].serverFail++;
         stats[url].consecutiveFails++;
         log(`[${new Date().toLocaleTimeString()}] ${url} → ${backend.reason}`);
+        stats[url].lastFailReason = backend.reason;
 
         if (!stats[url].isDown && stats[url].consecutiveFails >= ALERT_AFTER_FAILS) {
           stats[url].isDown = true;
@@ -237,6 +240,7 @@ async function start() {
         if (front.realDown) {
           stats[url].frontFail++;
           stats[url].consecutiveFails++;
+          stats[url].lastFailReason = front.reason;
 
           if (!stats[url].isDown && stats[url].consecutiveFails >= ALERT_AFTER_FAILS) {
             stats[url].isDown = true;

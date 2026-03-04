@@ -36,7 +36,8 @@ for (const url of URLS) {
     serverFail: 0,
     frontFail: 0,
     consecutiveFails: 0,
-    isDown: false
+    isDown: false,
+    lastFailReason: null
   };
 }
 
@@ -68,7 +69,6 @@ function addNoCache(url) {
     ? `${url}&uptime-A=${Date.now()}`
     : `${url}?uptime-A=${Date.now()}`;
 }
-
 
 function timeoutPromise(ms, label) {
   return new Promise(resolve =>
@@ -150,7 +150,7 @@ async function checkFrontend(browserContext, url) {
 }
 
 async function sendHourlySummary() {
-  let summary_A =
+  let summary_C =
     `*Uptime Report Ⓐ — последний час*\n` +
     `Job: ${CI_JOB_ID}` +
     (CI_JOB_URL ? ` | <${CI_JOB_URL}|open logs>` : "") +
@@ -164,10 +164,11 @@ async function sendHourlySummary() {
     const downMinutes = s.serverFail + s.frontFail;
 
     if (downMinutes === 0) {
-      summary_A += `🟢 ${url} — OK\n`;
+      summary_C += `🟢 ${url} — OK\n`;
     } else {
-      const line = `🔴 ${url} — недоступен *${downMinutes} мин.*\n`;
-      summary_A += line;
+      const reason = s.lastFailReason ? ` (*${s.lastFailReason}*)` : "";
+      const line = `🔴 ${url} — недоступен *${downMinutes} мин.*${reason}\n`;
+      summary_C += line;
       alertLines.push(line);
     }
 
@@ -179,9 +180,9 @@ async function sendHourlySummary() {
     };
   }
 
-  fs.writeFileSync("hourly-summary-A.json", JSON.stringify(json, null, 2));
+  fs.writeFileSync("hourly-summary-С.json", JSON.stringify(json, null, 2));
 
-  await sendSlack(summary_A, SLACK_CHANNEL_SUMMARY);
+  await sendSlack(summary_C, SLACK_CHANNEL_SUMMARY);
 
   for (const line of alertLines) {
     await sendSlack(line, SLACK_CHANNEL_ALERT);
@@ -219,6 +220,7 @@ async function start() {
         stats[url].serverFail++;
         stats[url].consecutiveFails++;
         log(`[${new Date().toLocaleTimeString()}] ${url} → ${backend.reason}`);
+        stats[url].lastFailReason = backend.reason;
 
         if (!stats[url].isDown && stats[url].consecutiveFails >= ALERT_AFTER_FAILS) {
           stats[url].isDown = true;
@@ -238,6 +240,7 @@ async function start() {
         if (front.realDown) {
           stats[url].frontFail++;
           stats[url].consecutiveFails++;
+          stats[url].lastFailReason = front.reason;
 
           if (!stats[url].isDown && stats[url].consecutiveFails >= ALERT_AFTER_FAILS) {
             stats[url].isDown = true;
