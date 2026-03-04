@@ -149,9 +149,16 @@ async function checkFrontend(browserContext, url) {
   }
 }
 
+const date = new Date();
+const reportTime = date.toLocaleTimeString("ru-RU", {
+  hour: "2-digit",
+  minute: "2-digit",
+  
+});
+
 async function sendHourlySummary() {
   let summary_C =
-    `*Uptime Report Ⓒ — последний час*\n` +
+    `*Uptime Report Ⓒ — ${reportTime}*\n` +
     `Job: ${CI_JOB_ID}` +
     (CI_JOB_URL ? ` | <${CI_JOB_URL}|open logs>` : "") +
     `\n\n`;
@@ -275,3 +282,12 @@ async function start() {
 }
 
 start();
+
+
+const now = new Date();
+const time = now.toLocaleTimeString("ru-RU", {
+  hour: "2-digit",
+  minute: "2-digit",
+  
+});
+console.log(time);
