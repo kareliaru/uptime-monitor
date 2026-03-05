@@ -149,23 +149,25 @@ async function checkFrontend(browserContext, url) {
   }
 }
 
-function formatHHMM(d, tz = "Europe/Moscow") {
-  return d.toLocaleTimeString("ru-RU", {
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: tz,
-  });
+const MSK_OFFSET_HOURS = 3;
+
+function formatHHMM_UTCOffset(date, offsetHours) {
+  const h = (date.getUTCHours() + offsetHours + 24) % 24;
+  const m = date.getUTCMinutes();
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-function getHourRangeLabel(tz = "Europe/Moscow") {
+function getHourRangeLabelMSK() {
   const end = new Date();
-  end.setSeconds(0, 0);             
+  end.setUTCSeconds(0, 0); 
   const start = new Date(end.getTime() - 60 * 60 * 1000);
 
-  return `${formatHHMM(start, tz)}–${formatHHMM(end, tz)}`;
+  const from = formatHHMM_UTCOffset(start, MSK_OFFSET_HOURS);
+  const to = formatHHMM_UTCOffset(end, MSK_OFFSET_HOURS);
+  return `${from}–${to} MSK`;
 }
 
-const range = getHourRangeLabel("Europe/Moscow");
+const range = getHourRangeLabelMSK();
 
 async function sendHourlySummary() {
   let summary_C =
