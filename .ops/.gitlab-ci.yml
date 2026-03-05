@@ -6,6 +6,10 @@ uptime_monitor:
   image: mcr.microsoft.com/playwright:v1.57.0-jammy
   resource_group: uptime-monitor
   timeout: 2h
+
+  variables:
+    TZ: "Europe/Moscow"
+
   script:
     - npm ci
     - echo "Starting uptime monitor A..."
@@ -18,6 +22,7 @@ uptime_monitor:
     - node uptime-monitor-C.js 2>&1 | tee uptime-C.log &
     - echo "All monitors started. Waiting..."
     - wait
+
   artifacts:
     when: always
     expire_in: 7 days
@@ -28,6 +33,7 @@ uptime_monitor:
       - hourly-summary-A.json
       - hourly-summary-B.json
       - hourly-summary-C.json
+
   rules:
     - if: '$CI_PIPELINE_SOURCE == "web"'
       when: always

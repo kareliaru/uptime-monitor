@@ -149,25 +149,18 @@ async function checkFrontend(browserContext, url) {
   }
 }
 
-const MSK_OFFSET_HOURS = 3;
-
-function formatHHMM_UTCOffset(date, offsetHours) {
-  const h = (date.getUTCHours() + offsetHours + 24) % 24;
-  const m = date.getUTCMinutes();
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+function hhmm(d) {
+  return d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
 }
 
-function getHourRangeLabelMSK() {
+function getHourRangeLabel() {
   const end = new Date();
-  end.setUTCSeconds(0, 0); 
+  end.setSeconds(0, 0);
   const start = new Date(end.getTime() - 60 * 60 * 1000);
-
-  const from = formatHHMM_UTCOffset(start, MSK_OFFSET_HOURS);
-  const to = formatHHMM_UTCOffset(end, MSK_OFFSET_HOURS);
-  return `${from}–${to} MSK`;
+  return `${hhmm(start)}–${hhmm(end)} MSK`;
 }
 
-const range = getHourRangeLabelMSK();
+const range = getHourRangeLabel();
 
 async function sendHourlySummary() {
   let summary_C =

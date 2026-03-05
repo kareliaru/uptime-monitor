@@ -157,17 +157,18 @@ function formatHHMM_UTCOffset(date, offsetHours) {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-function getHourRangeLabelMSK() {
-  const end = new Date();
-  end.setUTCSeconds(0, 0); 
-  const start = new Date(end.getTime() - 60 * 60 * 1000);
-
-  const from = formatHHMM_UTCOffset(start, MSK_OFFSET_HOURS);
-  const to = formatHHMM_UTCOffset(end, MSK_OFFSET_HOURS);
-  return `${from}–${to} MSK`;
+function hhmm(d) {
+  return d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
 }
 
-const range = getHourRangeLabelMSK();
+function getHourRangeLabel() {
+  const end = new Date();
+  end.setSeconds(0, 0);
+  const start = new Date(end.getTime() - 60 * 60 * 1000);
+  return `${hhmm(start)}–${hhmm(end)} MSK`;
+}
+
+const range = getHourRangeLabel();
 
 async function sendHourlySummary() {
   let summary_C =
