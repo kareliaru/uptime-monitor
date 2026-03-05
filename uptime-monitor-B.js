@@ -149,6 +149,14 @@ async function checkFrontend(browserContext, url) {
   }
 }
 
+function formatHHMM(d, tz = "Europe/Moscow") {
+  return d.toLocaleTimeString("ru-RU", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: tz,
+  });
+}
+
 function getHourRangeLabel(tz = "Europe/Moscow") {
   const end = new Date();
   end.setSeconds(0, 0);             
