@@ -149,16 +149,27 @@ async function checkFrontend(browserContext, url) {
   }
 }
 
-const date = new Date();
-const reportTime = date.toLocaleTimeString("ru-RU", {
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "Europe/Moscow",
-});
+function formatHHMM(d, tz = "Europe/Moscow") {
+  return d.toLocaleTimeString("ru-RU", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: tz,
+  });
+}
+
+function getHourRangeLabel(tz = "Europe/Moscow") {
+  const end = new Date();
+  end.setSeconds(0, 0);             
+  const start = new Date(end.getTime() - 60 * 60 * 1000);
+
+  return `${formatHHMM(start, tz)}–${formatHHMM(end, tz)}`;
+}
+
+const range = getHourRangeLabel("Europe/Moscow");
 
 async function sendHourlySummary() {
   let summary_C =
-    `*Uptime Report Ⓒ — ${reportTime}*\n` +
+    `*Uptime Report Ⓒ — ${range}*\n` +
     `Job: ${CI_JOB_ID}` +
     (CI_JOB_URL ? ` | <${CI_JOB_URL}|open logs>` : "") +
     `\n\n`;
