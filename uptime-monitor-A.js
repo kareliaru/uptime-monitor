@@ -149,14 +149,6 @@ async function checkFrontend(browserContext, url) {
   }
 }
 
-const MSK_OFFSET_HOURS = 3;
-
-function formatHHMM_UTCOffset(date, offsetHours) {
-  const h = (date.getUTCHours() + offsetHours + 24) % 24;
-  const m = date.getUTCMinutes();
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
-
 const TIMEZONE = 4;
 
 function formatHHMM_UTCOffset(date, offsetHours) {
