@@ -7,9 +7,6 @@ uptime_monitor:
   resource_group: uptime-monitor
   timeout: 2h
 
-  variables:
-    TZ: "Europe/Moscow"
-
   script:
     - npm ci
     - echo "Starting uptime monitor A..."

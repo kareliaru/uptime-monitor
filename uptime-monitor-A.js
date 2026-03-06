@@ -157,15 +157,22 @@ function formatHHMM_UTCOffset(date, offsetHours) {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-function hhmm(d) {
-  return d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+const TIMEZONE = 4;
+
+function formatHHMM_UTCOffset(date, offsetHours) {
+  const h = (date.getUTCHours() + offsetHours + 24) % 24;
+  const m = date.getUTCMinutes();
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
 function getHourRangeLabel() {
   const end = new Date();
-  end.setSeconds(0, 0);
+  end.setUTCSeconds(0, 0); // ровно по минутам
   const start = new Date(end.getTime() - 60 * 60 * 1000);
-  return `${hhmm(start)}–${hhmm(end)} MSK`;
+
+  const from = formatHHMM_UTCOffset(start, TIMEZONE);
+  const to = formatHHMM_UTCOffset(end, TIMEZONE);
+  return `${from}–${to} MSK`;
 }
 
 const range = getHourRangeLabel();
