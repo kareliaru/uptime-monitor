@@ -157,9 +157,10 @@ function formatHHMM_UTCOffset(date, offsetHours) {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-function getHourRangeLabel() {
+function getHourRangeLabel() { 
   const end = new Date();
-  end.setUTCSeconds(0, 0); // ровно по минутам
+  end.setMinutes(end.getMinutes() - 3);
+  end.setSeconds(0, 0); 
   const start = new Date(end.getTime() - 60 * 60 * 1000);
 
   const from = formatHHMM_UTCOffset(start, TIMEZONE);
