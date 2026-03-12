@@ -83,9 +83,12 @@ function timeoutPromise(ms, label) {
 
 async function checkBackend(ctx, url) {
   try {
+    const origin = new URL(url).origin;
+    const healthUrl = `${origin}/api/v1/healthz`;
+
     const result = await Promise.race([
-      ctx.get(addNoCache(url), { timeout: 8000 }),
-      timeoutPromise(8500, "BACKEND_TIMEOUT (over 8s)")
+      ctx.get(healthUrl, { timeout: 8000 }),
+      timeoutPromise(8500, "BACKEND_TIMEOUT")
     ]);
 
     // если сработал timeoutPromise
@@ -99,10 +102,28 @@ async function checkBackend(ctx, url) {
       return { ok: false, realDown: true, reason: `HTTP_${status}` };
     }
 
+    const body = await result.json();
+
+    if (!body || body.status !== "OK") {
+      return { ok: false, realDown: true, reason: "HEALTH_STATUS_NOT_OK" };
+    }
+
+    if (body.technicalDifficultiesMode === true) {
+      return { ok: false, realDown: true, reason: "TECHNICAL_DIFFICULTIES_MODE" };
+    }
+
+    if (body.modulesHealth?.prismaHealth?.healthy !== true) {
+      return { ok: false, realDown: true, reason: "PRISMA_UNHEALTHY" };
+    }
+
+    if (body.modulesHealth?.liquidityProvidersHealth?.healthy !== true) {
+      return { ok: false, realDown: true, reason: "LIQUIDITY_PROVIDERS_UNHEALTHY" };
+    }
+
     return { ok: true, realDown: false, reason: "OK" };
 
   } catch {
-    return { ok: false, realDown: true, reason: "BACKEND_TIMEOUT (over 8s)" };
+    return { ok: false, realDown: true, reason: "BACKEND_TIMEOUT" };
   }
 }
 
