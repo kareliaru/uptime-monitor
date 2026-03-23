@@ -23,6 +23,7 @@ console.log("Итераций:", ITERATIONS);
 
 const CHECK_INTERVAL = 60 * 1000;
 const ALERT_AFTER_FAILS = 5;
+const FRONT_RETRY_DELAY = 5000;
 
 const FRONT_MARKER = '<div id="__nuxt">';
 const MIN_HTML = 5000;
@@ -35,6 +36,7 @@ for (const url of URLS) {
     ok: 0,
     serverFail: 0,
     frontFail: 0,
+    frontSlow: 0,
     consecutiveFails: 0,
     isDown: false,
     lastFailReason: null
@@ -152,7 +154,7 @@ async function checkBackend(ctx, url) {
   }
 }
 
-async function checkFrontend(browserContext, url) {
+async function checkFrontendOnce(browserContext, url) {
   const page = await browserContext.newPage();
 
   try {
@@ -160,7 +162,7 @@ async function checkFrontend(browserContext, url) {
       (async () => {
         const res = await page.goto(addNoCache(url), {
           waitUntil: "domcontentloaded",
-          timeout: 8000
+          timeout: 12000
         });
 
         if (!res || !res.ok()) {
@@ -183,7 +185,7 @@ async function checkFrontend(browserContext, url) {
 
         return { ok: true, realDown: false, reason: "OK" };
       })(),
-      timeoutPromise(8500, "FRONT_TIMEOUT (over 8s)")
+      timeoutPromise(12500, "FRONT_TIMEOUT (over 12s)")
     ]);
 
     await page.close();
@@ -191,8 +193,25 @@ async function checkFrontend(browserContext, url) {
 
   } catch {
     await page.close();
-    return { ok: false, realDown: true, reason: "FRONT_TIMEOUT (over 8s)" };
+    return { ok: false, realDown: true, reason: "FRONT_TIMEOUT (over 12s)" };
   }
+}
+
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function checkFrontend(browserContext, url) {
+  const first = await checkFrontendOnce(browserContext, url);
+  if (first.ok) return first;
+
+  log(`[${new Date().toLocaleTimeString()}] ${url} → ${first.reason}, retry in ${FRONT_RETRY_DELAY / 1000}s…`);
+  await sleep(FRONT_RETRY_DELAY);
+
+  const retry = await checkFrontendOnce(browserContext, url);
+  if (retry.ok) {
+    return { ok: true, realDown: false, reason: "OK", wasRetry: true, firstReason: first.reason };
+  }
+
+  return { ...retry, wasRetry: false };
 }
 
 const TIMEZONE = 4;
@@ -230,8 +249,10 @@ async function sendHourlySummary() {
     const s = stats[url];
     const downMinutes = s.serverFail + s.frontFail;
 
-    if (downMinutes === 0) {
+    if (downMinutes === 0 && s.frontSlow === 0) {
       summary_C += `🟢 ${url} — OK\n`;
+    } else if (downMinutes === 0 && s.frontSlow > 0) {
+      summary_C += `🟢 ${url} — OK (замедлений: ${s.frontSlow}×, retry OK)\n`;
     } else {
       const reason = s.lastFailReason ? ` (*${s.lastFailReason}*)` : "";
       const line = `🔴 ${url} — недоступен *${downMinutes} мин.*${reason}\n`;
@@ -243,6 +264,7 @@ async function sendHourlySummary() {
       ok: s.ok,
       serverFail: s.serverFail,
       frontFail: s.frontFail,
+      frontSlow: s.frontSlow,
       downMinutes
     };
   }
@@ -302,7 +324,7 @@ async function start() {
       // FRONTEND проверяем только если backend OK
       if (backend.ok) {
         const front = await checkFrontend(browserContext, url);
-        log(`[${new Date().toLocaleTimeString()}] ${url} → ${front.reason}`);
+        log(`[${new Date().toLocaleTimeString()}] ${url} → ${front.reason}${front.wasRetry ? " (retry OK)" : ""}`);
 
         if (front.realDown) {
           stats[url].frontFail++;
@@ -320,6 +342,10 @@ async function start() {
           if (stats[url].isDown) {
             stats[url].isDown = false;
             await sendSlack(`🟢 *${url} восстановил работу*`, SLACK_CHANNEL_ALERT);
+          }
+
+          if (front.wasRetry) {
+            stats[url].frontSlow++;
           }
 
           stats[url].consecutiveFails = 0;
