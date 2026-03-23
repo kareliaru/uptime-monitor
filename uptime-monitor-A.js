@@ -255,7 +255,7 @@ async function sendHourlySummary() {
       summary_C += `🟢 ${url} — OK (замедлений: ${s.frontSlow}×, retry OK)\n`;
     } else {
       const reason = s.lastFailReason ? ` (*${s.lastFailReason}*)` : "";
-      const line = `🔴 ${url} — недоступен *${downMinutes} мин.*${reason}\n`;
+      const line = `🔴 ${url} — недоступен (*${downMinutes} неуспешных запросов за час*)${reason}\n`;
       summary_C += line;
       alertLines.push(line);
     }
