@@ -321,6 +321,10 @@ async function start() {
 
           if (front.wasRetry) {
             stats[url].frontSlow++;
+            await sendSlack(
+              `🟡 *${url}* — кратковременный сбой, retry OK\nПервая проверка: *${front.firstReason}*`,
+              SLACK_CHANNEL_ALERT
+            );
           }
 
           stats[url].consecutiveFails = 0;
