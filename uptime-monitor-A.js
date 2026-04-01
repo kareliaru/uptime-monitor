@@ -115,7 +115,7 @@ async function checkBackend(ctx, url) {
 
     const result = await Promise.race([
       ctx.get(healthUrl, { timeout: 8000 }),
-      timeoutPromise(8500, "BACKEND_TIMEOUT")
+      timeoutPromise(8500, "Нет ответа от сервера (таймаут > 8 сек)")
     ]);
 
     // если сработал timeoutPromise
@@ -132,25 +132,25 @@ async function checkBackend(ctx, url) {
     const body = await result.json();
 
     if (!body || body.status !== "OK") {
-      return { ok: false, realDown: true, reason: "HEALTH_STATUS_NOT_OK" };
+      return { ok: false, realDown: true, reason: "Сервис вернул статус не OK" };
     }
 
     if (body.technicalDifficultiesMode === true) {
-      return { ok: false, realDown: true, reason: "TECHNICAL_DIFFICULTIES_MODE" };
+      return { ok: false, realDown: true, reason: "Включён режим технических работ" };
     }
 
     if (body.modulesHealth?.prismaHealth?.healthy !== true) {
-      return { ok: false, realDown: true, reason: "PRISMA_UNHEALTHY" };
+      return { ok: false, realDown: true, reason: "Проблема с базой данных (Prisma)" };
     }
 
     if (body.modulesHealth?.liquidityProvidersHealth?.healthy !== true) {
-      return { ok: false, realDown: true, reason: "LIQUIDITY_PROVIDERS_UNHEALTHY" };
+      return { ok: false, realDown: true, reason: "Ошибка торгового ядра (ликвидность/курсы недоступны)" };
     }
 
     return { ok: true, realDown: false, reason: "OK" };
 
   } catch {
-    return { ok: false, realDown: true, reason: "BACKEND_TIMEOUT" };
+    return { ok: false, realDown: true, reason: "Нет ответа от сервера (таймаут > 8 сек)" };
   }
 }
 
@@ -169,23 +169,23 @@ async function checkFrontendOnce(browserContext, url) {
           return {
             ok: false,
             realDown: true,
-            reason: `HTTP_${res?.status?.() || "NO_RESPONSE"}`
+            reason: `HTTP_${res?.status?.() || "Нет ответа от сервера"}`
           };
         }
 
         const html = await page.content();
 
         if (!html || html.length < MIN_HTML) {
-          return { ok: false, realDown: true, reason: "HTML_TOO_SMALL" };
+          return { ok: false, realDown: true, reason: "html не загрузился" };
         }
 
         if (!html.includes(FRONT_MARKER)) {
-          return { ok: false, realDown: true, reason: "NO_NUXT_MARKER" };
+          return { ok: false, realDown: true, reason: "html не содержит nuxt-контейнер" };
         }
 
         return { ok: true, realDown: false, reason: "OK" };
       })(),
-      timeoutPromise(12500, "FRONT_TIMEOUT (over 12s)")
+      timeoutPromise(12500, "Страница не загрузилась (таймаут > 12 сек)")
     ]);
 
     await page.close();
@@ -193,7 +193,7 @@ async function checkFrontendOnce(browserContext, url) {
 
   } catch {
     await page.close();
-    return { ok: false, realDown: true, reason: "FRONT_TIMEOUT (over 12s)" };
+    return { ok: false, realDown: true, reason: "Страница не загрузилась (таймаут > 12 сек)" };
   }
 }
 
