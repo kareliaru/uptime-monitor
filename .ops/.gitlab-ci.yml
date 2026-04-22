@@ -7,29 +7,20 @@ uptime_monitor:
   resource_group: uptime-monitor
   timeout: 2h
 
+  variables:
+    TZ: "Europe/Moscow"
+
   script:
     - npm ci
-    - echo "Starting uptime monitor A..."
-    - node uptime-monitor-A.js 2>&1 | tee uptime-A.log &
-    - sleep 5
-    - echo "Starting uptime monitor B..."
-    - node uptime-monitor-B.js 2>&1 | tee uptime-B.log &
-    - sleep 5
-    - echo "Starting uptime monitor C..."
-    - node uptime-monitor-C.js 2>&1 | tee uptime-C.log &
-    - echo "All monitors started. Waiting..."
-    - wait
+    - echo "Starting uptime monitor..."
+    - node uptime-monitor.js 2>&1 | tee uptime.log
 
   artifacts:
     when: always
     expire_in: 3 days
     paths:
-      - uptime-A.log
-      - uptime-B.log
-      - uptime-C.log
-      - hourly-summary-A.json
-      - hourly-summary-B.json
-      - hourly-summary-C.json
+      - uptime.log
+      - hourly-summary.json
 
   rules:
     - if: '$CI_PIPELINE_SOURCE == "web"'
