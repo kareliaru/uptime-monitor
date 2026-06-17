@@ -38,7 +38,9 @@ for (const url of URLS) {
     frontSlow: 0,
     consecutiveFails: 0,
     isDown: false,
-    lastFailReason: null
+    lastFailReason: null,
+    quickexPriceStatus: null,
+    quickexPriceReason: null
   };
 }
 
@@ -194,6 +196,58 @@ function hhmm(d) {
   });
 }
 
+
+function isQuickexUrl(url) {
+  return new URL(url).hostname.includes("quickex.io");
+}
+
+function formatQuickexPriceStatus(status, reason) {
+  if (status === "OK") {
+    return "Раздел Price: работает";
+  }
+
+  return `Раздел Price: недоступен${reason ? ` (${reason})` : ""}`;
+}
+
+async function checkQuickexPrice(browserContext) {
+  const page = await browserContext.newPage();
+
+  try {
+    const result = await Promise.race([
+      (async () => {
+        const res = await page.goto(addNoCache("https://quickex.io/price/bitcoin"), {
+          waitUntil: "domcontentloaded",
+          timeout: 12000
+        });
+
+        if (!res || !res.ok()) {
+          return {
+            ok: false,
+            reason: `HTTP_${res?.status?.() || "Нет ответа от сервера"}`
+          };
+        }
+
+      const headingText = await page.locator("h1").first().textContent({ timeout: 5000 });
+
+      if (!headingText || !headingText.toLowerCase().includes("bitcoin")) {
+        return {
+          ok: false,
+          reason: "страница Price не загрузилась"
+        };
+      }
+
+        return { ok: true, reason: "OK" };
+      })(),
+      timeoutPromise(12500, "таймаут > 12 сек")
+    ]);
+
+    return result;
+  } catch {
+    return { ok: false, reason: "страница Price не загрузилась" };
+  } finally {
+    await page.close().catch(() => {});
+  }
+}
 function getHourRangeLabel() {
   const end = new Date();
   end.setSeconds(0, 0);
@@ -223,9 +277,16 @@ async function sendHourlySummary() {
       summary += `🟢 ${url} — OK (кратковременные сбои с retry: ${s.frontSlow}× за час)\n`;
     } else {
       const reason = s.lastFailReason ? ` (*${s.lastFailReason}*)` : "";
-      const line = `🔴 ${url} — ${failedRequests} неуспешных запросов за час${reason}\n`;
-      summary += line;
-      alertLines.push(line);
+      const summaryLine = `🔴 ${url} — ${failedRequests} неуспешных запросов за час${reason}\n`;
+    summary += summaryLine;
+
+    let alertLine = summaryLine;
+
+    if (isQuickexUrl(url) && s.quickexPriceStatus) {
+      alertLine += `${formatQuickexPriceStatus(s.quickexPriceStatus, s.quickexPriceReason)}\n`;
+    }
+
+    alertLines.push(alertLine);
     }
 
     json[url] = {
@@ -272,19 +333,34 @@ async function processUrl(ctx, browserContext, url) {
   log(`[${new Date().toLocaleTimeString()}] ${url} → ${front.reason}${front.wasRetry ? " (retry OK)" : ""}`);
 
   if (front.realDown) {
-    stats[url].frontFail++;
-    stats[url].consecutiveFails++;
-    stats[url].lastFailReason = front.reason;
+  stats[url].frontFail++;
+  stats[url].consecutiveFails++;
+  stats[url].lastFailReason = front.reason;
 
-    if (!stats[url].isDown && stats[url].consecutiveFails >= ALERT_AFTER_FAILS) {
-      stats[url].isDown = true;
-      await sendSlack(
-        `🚨 *${url} — 5 неудачных проверок подряд!*\nПричина: *${front.reason}*`,
-        SLACK_CHANNEL_ALERT
-      );
-    }
-    return;
+  let quickexPriceLine = "";
+
+  if (isQuickexUrl(url)) {
+    const price = await checkQuickexPrice(browserContext);
+
+    stats[url].quickexPriceStatus = price.ok ? "OK" : "FAIL";
+    stats[url].quickexPriceReason = price.reason;
+
+    quickexPriceLine = `\n${formatQuickexPriceStatus(
+      stats[url].quickexPriceStatus,
+      stats[url].quickexPriceReason
+    )}`;
   }
+
+  if (!stats[url].isDown && stats[url].consecutiveFails >= ALERT_AFTER_FAILS) {
+    stats[url].isDown = true;
+    await sendSlack(
+      `🚨 *${url} — 5 неудачных проверок подряд!*\nПричина: *${front.reason}*${quickexPriceLine}`,
+      SLACK_CHANNEL_ALERT
+    );
+  }
+
+  return;
+}
 
   if (stats[url].isDown) {
     stats[url].isDown = false;

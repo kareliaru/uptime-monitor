@@ -35,7 +35,5 @@
 
 ## Локальный запуск
 ```bash
-node uptime-monitor-A.js
-node uptime-monitor-B.js
-node uptime-monitor-C.js
+node uptime-monitor.js
 ```
