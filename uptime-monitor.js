@@ -203,7 +203,7 @@ function isQuickexUrl(url) {
 
 function formatQuickexPriceStatus(status, reason) {
   if (status === "OK") {
-    return "Раздел Price: работает";
+    return "Раздел Price: Ok";
   }
 
   return `Раздел Price: недоступен${reason ? ` (${reason})` : ""}`;
