@@ -35,5 +35,14 @@
 
 ## Локальный запуск
 ```bash
-node uptime-monitor.js
+#все три теста за раз 
+node uptime-monitor-A.js &
+sleep 5
+node uptime-monitor-B.js &
+sleep 5
+node uptime-monitor-C.js &
+wait
+
+#отдельный проект
+node uptime-monitor-socket.js
 ```

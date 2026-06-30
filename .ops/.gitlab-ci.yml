@@ -12,15 +12,31 @@ uptime_monitor:
 
   script:
     - npm ci
-    - echo "Starting uptime monitor..."
-    - node uptime-monitor.js 2>&1 | tee uptime.log
+
+    - echo "Starting uptime monitor A..."
+    - node uptime-monitor-A.js 2>&1 | tee uptime-A.log &
+    - sleep 5
+
+    - echo "Starting uptime monitor B..."
+    - node uptime-monitor-B.js 2>&1 | tee uptime-B.log &
+    - sleep 5
+
+    - echo "Starting uptime monitor C..."
+    - node uptime-monitor-C.js 2>&1 | tee uptime-C.log &
+
+    - echo "All monitors started. Waiting..."
+    - wait
 
   artifacts:
     when: always
     expire_in: 3 days
     paths:
-      - uptime.log
-      - hourly-summary.json
+      - uptime-A.log
+      - uptime-B.log
+      - uptime-C.log
+      - hourly-summary-A.json
+      - hourly-summary-B.json
+      - hourly-summary-C.json
 
   rules:
     - if: '$CI_PIPELINE_SOURCE == "web"'
