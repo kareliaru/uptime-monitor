@@ -861,105 +861,84 @@ function summaryCheckLine(
   );
 }
 
-function buildUrlSummary(
-  url,
-  stat
-) {
-  const project =
-    getProjectName(url);
+function buildUrlSummary(url, stat) {
+  const project = getProjectName(url);
 
-  const retryCount =
-    stat.baseUrl.retryOk +
-    stat.originUrl.retryOk;
+  const baseOk = stat.baseUrl.fail === 0;
+  const originOk = stat.originUrl.fail === 0;
+  const backendOk = stat.backend.fail === 0;
 
-  if (stat.problemCycles === 0) {
-    let text =
-      `🟢 *${project} — OK*\n` +
-      `${
-        summaryCheckLine(
-          "Основной URL (через CDN/кэш)",
-          stat.baseUrl,
-          stat.checks
-        )
-      }\n` +
-      `${
-        summaryCheckLine(
-          "Origin без кэша",
-          stat.originUrl,
-          stat.checks
-        )
-      }\n` +
-      `${
-        summaryCheckLine(
-          "Backend",
-          stat.backend,
-          stat.checks
-        )
-      }`;
+  // Полностью успешная проверка
+  if (baseOk && originOk && backendOk) {
+    let result = `🟢 *${project} — OK*`;
 
-    if (retryCount > 0) {
-      text +=
-        `\nКратковременные сбои с успешным retry: ${retryCount}` +
-        ` (пользовательский сайт: ${stat.baseUrl.retryOk}, ` +
-        `origin: ${stat.originUrl.retryOk})`;
+    const retryTotal =
+      stat.baseUrl.retryOk +
+      stat.originUrl.retryOk;
+
+    if (retryTotal > 0) {
+      result +=
+        `\nКратковременные сбои с успешным retry: ${retryTotal}` +
+        ` (основной URL: ${stat.baseUrl.retryOk}, origin: ${stat.originUrl.retryOk})`;
     }
 
-    return text;
+    return result;
   }
 
-  let icon = "🟠";
-  let statusText = "есть проблемы";
+  let title = `🟠 *${project} — были проблемы*`;
 
   if (
-    stat.impact.usersAndOrigin > 0 ||
-    stat.impact.usersOnly > 0
+    baseOk &&
+    originOk &&
+    !backendOk
   ) {
-    icon = "🔴";
-    statusText =
-      "были проблемы для пользователей";
+    title = `🟠 *${project} — были проблемы backend*`;
   } else if (
-    stat.impact.originOnly > 0
+    baseOk &&
+    !originOk
   ) {
-    statusText =
-      "были проблемы origin";
+    title = `🟠 *${project} — были проблемы origin*`;
   } else if (
-    stat.impact.backendOnly > 0
+    !baseOk &&
+    originOk
   ) {
-    statusText =
-      "были проблемы backend";
+    title = `🔴 *${project} — были проблемы CDN/кэша*`;
+  } else if (
+    !baseOk &&
+    !originOk
+  ) {
+    title = `🔴 *${project} — были проблемы доступности*`;
   }
 
-  return (
-    `${icon} *${project} — ${statusText}*\n` +
-    `${
-      summaryCheckLine(
-        "Основной URL (через CDN/кэш)",
-        stat.baseUrl,
-        stat.checks
-      )
-    }\n` +
-    `${
-      summaryCheckLine(
-        "Origin без кэша",
-        stat.originUrl,
-        stat.checks
-      )
-    }\n` +
-    `${
-      summaryCheckLine(
-        "Backend",
-        stat.backend,
-        stat.checks
-      )
-    }\n` +
-    `Проблемных циклов: ` +
-    `${stat.problemCycles}/${stat.checks}\n` +
-    `Распределение проблем: ` +
-    `Сайт + origin — ${stat.impact.usersAndOrigin}; ` +
-    `Проблема CDN/кэша — ${stat.impact.usersOnly}; ` +
-    `только origin (без кэш) — ${stat.impact.originOnly}; ` +
-    `только backend — ${stat.impact.backendOnly}`
+  const lines = [title];
+
+
+  if (!baseOk) {
+    lines.push(
+      `Основной URL: ${stat.checks - stat.baseUrl.fail}/${stat.checks}` +
+      ` — ${stat.baseUrl.fail} ошибок; последняя: ${stat.baseUrl.lastReason}`
+    );
+  }
+
+  if (!originOk) {
+    lines.push(
+      `Origin: ${stat.checks - stat.originUrl.fail}/${stat.checks}` +
+      ` — ${stat.originUrl.fail} ошибок; последняя: ${stat.originUrl.lastReason}`
+    );
+  }
+
+  if (!backendOk) {
+    lines.push(
+      `Backend: ${stat.checks - stat.backend.fail}/${stat.checks}` +
+      ` — ${stat.backend.fail} ошибок; последняя: ${stat.backend.lastReason}`
+    );
+  }
+
+  lines.push(
+    `Проблемных циклов: ${stat.problemCycles}/${stat.checks}`
   );
+
+  return lines.join("\n");
 }
 
 async function sendHourlySummary() {
