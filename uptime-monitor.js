@@ -620,8 +620,6 @@ function buildRetryAlert(url, baseResult, originResult) {
     );
   }
 
-  lines.push("Сбой не засчитан как недоступность сервиса.");
-
   return lines.join("\n");
 }
 
