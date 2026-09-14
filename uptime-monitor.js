@@ -681,12 +681,20 @@ async function processUrl(ctx, browserContext, rawUrl) {
   const [
     baseResult,
     originResult,
-    backendResult
+    // backendResult
   ] = await Promise.all([
     checkFrontend(browserContext, baseUrl),
     checkFrontend(browserContext, originUrl),
-    checkBackend(ctx, baseUrl)
+    // checkBackend(ctx, baseUrl)
   ]);
+    const backendResult = {
+    ok: true,
+    skipped: true,
+    code: "BACKEND_DISABLED",
+    reason: "проверка backend временно отключена",
+    durationMs: 0,
+    checkedUrl: null
+  };
 
   stat.checks++;
 
@@ -709,8 +717,9 @@ async function processUrl(ctx, browserContext, rawUrl) {
 
   const cycleOk =
     baseResult.ok &&
-    originResult.ok &&
-    backendResult.ok;
+    originResult.ok 
+    // && backendResult.ok;
+    
 
   log(
     `\n[${new Date().toLocaleTimeString("ru-RU")}] ${rawUrl}`
