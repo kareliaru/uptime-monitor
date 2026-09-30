@@ -3,6 +3,8 @@ stages:
 
 uptime_monitor:
   stage: monitor
+  tags:
+    - kube-runner
   image: mcr.microsoft.com/playwright:v1.57.0-jammy
   resource_group: uptime-monitor
   timeout: 2h

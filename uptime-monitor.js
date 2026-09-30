@@ -1105,7 +1105,8 @@ async function start() {
 
   const browser =
     await chromium.launch({
-      headless: true
+      headless: true,
+      args: ["--disable-dev-shm-usage"]
     });
 
   try {
