@@ -240,7 +240,7 @@ function classifyNetworkError(error, scope, timeoutMs) {
 async function checkBackend(ctx, rawUrl) {
   const startedAt = Date.now();
   const origin = new URL(rawUrl).origin;
-  const healthUrl = `${origin}/api/v1/healthz`;
+  const healthUrl = `${origin}/api/v1/readiness`;
 
   try {
     const response = await ctx.get(healthUrl, {
@@ -254,7 +254,7 @@ async function checkBackend(ctx, rawUrl) {
       return {
         ok: false,
         code: "BACKEND_HTTP_5XX",
-        reason: `healthz вернул HTTP ${status}`,
+        reason: `HTTP ${status}`,
         status,
         durationMs,
         checkedUrl: healthUrl
@@ -265,7 +265,7 @@ async function checkBackend(ctx, rawUrl) {
       return {
         ok: false,
         code: "BACKEND_HTTP_4XX",
-        reason: `healthz вернул HTTP ${status}`,
+        reason: `HTTP ${status}`,
         status,
         durationMs,
         checkedUrl: healthUrl
@@ -280,7 +280,7 @@ async function checkBackend(ctx, rawUrl) {
       return {
         ok: false,
         code: "BACKEND_INVALID_JSON",
-        reason: "healthz вернул невалидный JSON",
+        reason: "в responce невалидный JSON",
         status,
         durationMs,
         checkedUrl: healthUrl
@@ -291,18 +291,7 @@ async function checkBackend(ctx, rawUrl) {
       return {
         ok: false,
         code: "BACKEND_STATUS_NOT_OK",
-        reason: `healthz вернул status: ${body?.status ?? "отсутствует"}`,
-        status,
-        durationMs,
-        checkedUrl: healthUrl
-      };
-    }
-
-    if (body.technicalDifficultiesMode === true) {
-      return {
-        ok: false,
-        code: "BACKEND_TECHNICAL_MODE",
-        reason: "включён режим технических работ",
+        reason: `status: ${body?.status ?? "отсутствует"}`,
         status,
         durationMs,
         checkedUrl: healthUrl
@@ -320,7 +309,9 @@ async function checkBackend(ctx, rawUrl) {
       };
     }
 
-    if (body.modulesHealth?.liquidityProvidersHealth?.healthy !== true) {
+    if (
+      body.modulesHealth?.liquidityProvidersHealth?.healthy !== true
+    ) {
       return {
         ok: false,
         code: "BACKEND_LIQUIDITY_UNHEALTHY",
@@ -337,11 +328,16 @@ async function checkBackend(ctx, rawUrl) {
       reason: "OK",
       status,
       durationMs,
-      checkedUrl: healthUrl
+      checkedUrl: healthUrl,
+      commitHash: body.commitHash
     };
   } catch (error) {
     return {
-      ...classifyNetworkError(error, "BACKEND", BACKEND_TIMEOUT_MS),
+      ...classifyNetworkError(
+        error,
+        "BACKEND",
+        BACKEND_TIMEOUT_MS
+      ),
       durationMs: Date.now() - startedAt,
       checkedUrl: healthUrl
     };
@@ -681,20 +677,13 @@ async function processUrl(ctx, browserContext, rawUrl) {
   const [
     baseResult,
     originResult,
-    // backendResult
+    backendResult
   ] = await Promise.all([
     checkFrontend(browserContext, baseUrl),
     checkFrontend(browserContext, originUrl),
-    // checkBackend(ctx, baseUrl)
+    checkBackend(ctx, baseUrl)
   ]);
-    const backendResult = {
-    ok: true,
-    skipped: true,
-    code: "BACKEND_DISABLED",
-    reason: "проверка backend временно отключена",
-    durationMs: 0,
-    checkedUrl: null
-  };
+  
 
   stat.checks++;
 
