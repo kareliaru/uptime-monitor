@@ -707,7 +707,7 @@ async function processUrl(ctx, browserContext, rawUrl) {
   const cycleOk =
     baseResult.ok &&
     originResult.ok 
-    // && backendResult.ok;
+    && backendResult.ok;
     
 
   log(
