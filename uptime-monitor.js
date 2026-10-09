@@ -240,7 +240,7 @@ function classifyNetworkError(error, scope, timeoutMs) {
 async function checkBackend(ctx, rawUrl) {
   const startedAt = Date.now();
   const origin = new URL(rawUrl).origin;
-  const healthUrl = `${origin}/api/v1/readiness`;
+  const healthUrl = `${origin}/api/v1/healthz`;
 
   try {
     const response = await ctx.get(healthUrl, {
@@ -254,7 +254,7 @@ async function checkBackend(ctx, rawUrl) {
       return {
         ok: false,
         code: "BACKEND_HTTP_5XX",
-        reason: `HTTP ${status}`,
+        reason: `healthz вернул HTTP ${status}`,
         status,
         durationMs,
         checkedUrl: healthUrl
@@ -265,7 +265,7 @@ async function checkBackend(ctx, rawUrl) {
       return {
         ok: false,
         code: "BACKEND_HTTP_4XX",
-        reason: `HTTP ${status}`,
+        reason: `healthz вернул HTTP ${status}`,
         status,
         durationMs,
         checkedUrl: healthUrl
@@ -298,24 +298,11 @@ async function checkBackend(ctx, rawUrl) {
       };
     }
 
-    if (body.modulesHealth?.prismaHealth?.healthy !== true) {
+    if (body.technicalDifficultiesMode === true) {
       return {
         ok: false,
-        code: "BACKEND_PRISMA_UNHEALTHY",
-        reason: "проблема с базой данных (Prisma)",
-        status,
-        durationMs,
-        checkedUrl: healthUrl
-      };
-    }
-
-    if (
-      body.modulesHealth?.liquidityProvidersHealth?.healthy !== true
-    ) {
-      return {
-        ok: false,
-        code: "BACKEND_LIQUIDITY_UNHEALTHY",
-        reason: "ошибка торгового ядра: ликвидность/курсы недоступны",
+        code: "BACKEND_TECHNICAL_MODE",
+        reason: "включён режим технических работ",
         status,
         durationMs,
         checkedUrl: healthUrl
@@ -328,8 +315,7 @@ async function checkBackend(ctx, rawUrl) {
       reason: "OK",
       status,
       durationMs,
-      checkedUrl: healthUrl,
-      commitHash: body.commitHash
+      checkedUrl: healthUrl
     };
   } catch (error) {
     return {
