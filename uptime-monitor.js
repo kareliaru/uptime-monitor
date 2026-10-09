@@ -40,8 +40,10 @@ const BACKEND_TIMEOUT_MS = 8_000;
 const FRONTEND_TIMEOUT_MS = 12_000;
 const SLACK_TIMEOUT_MS = 8_000;
 
-const MIN_HTML = 5_000;
+const MIN_HTML = 1_000;
 const FRONT_MARKER_SELECTOR = "#__nuxt";
+
+const ANUBIS_WAIT_MS = 12_000;
 
 if (!URLS || URLS.length === 0) {
   console.error("❌ ERROR: UPTIME_URLS env variable is empty!");
@@ -340,7 +342,7 @@ async function checkFrontendOnce(browserContext, checkedUrl) {
       timeout: FRONTEND_TIMEOUT_MS
     });
 
-    const durationMs = Date.now() - startedAt;
+    let durationMs = Date.now() - startedAt;
 
     if (!response) {
       return {
@@ -375,6 +377,26 @@ async function checkFrontendOnce(browserContext, checkedUrl) {
         checkedUrl
       };
     }
+
+    /*
+     * Anubis может сначала отдать challenge-страницу,
+     * а через несколько секунд пропустить на настоящий frontend.
+     *
+     * Ждём появления Nuxt root максимум 8 секунд.
+     * Если сайт открылся сразу — ожидание закончится сразу.
+     */
+    try {
+      await page.locator(FRONT_MARKER_SELECTOR).waitFor({
+        state: "attached",
+        timeout: ANUBIS_WAIT_MS
+      });
+    } catch {
+      // Ничего не возвращаем здесь.
+      // Ниже обычная проверка определит реальный frontend fail.
+    }
+
+    // duration теперь учитывает и ожидание Anubis
+    durationMs = Date.now() - startedAt;
 
     const html = await page.content();
 
@@ -412,7 +434,11 @@ async function checkFrontendOnce(browserContext, checkedUrl) {
     };
   } catch (error) {
     return {
-      ...classifyNetworkError(error, "FRONT", FRONTEND_TIMEOUT_MS),
+      ...classifyNetworkError(
+        error,
+        "FRONT",
+        FRONTEND_TIMEOUT_MS
+      ),
       durationMs: Date.now() - startedAt,
       checkedUrl
     };
@@ -576,34 +602,34 @@ function buildAlertMessage(url, stat) {
   );
 }
 
-function buildRetryAlert(url, baseResult, originResult) {
-  const project = getProjectName(url);
+// function buildRetryAlert(url, baseResult, originResult) {
+//   const project = getProjectName(url);
 
-  const lines = [
-    `🟡 *${project} — кратковременный сбой*`,
-    ""
-  ];
+//   const lines = [
+//     `🟡 *${project} — кратковременный сбой*`,
+//     ""
+//   ];
 
-  if (baseResult.wasRetry) {
-    lines.push(
-      "Основной URL (через CDN/кэш):",
-      `первая попытка ❌ ${baseResult.firstFailure.reason}`,
-      "повторная попытка ✅ успешно",
-      ""
-    );
-  }
+//   if (baseResult.wasRetry) {
+//     lines.push(
+//       "Основной URL (через CDN/кэш):",
+//       `первая попытка ❌ ${baseResult.firstFailure.reason}`,
+//       "повторная попытка ✅ успешно",
+//       ""
+//     );
+//   }
 
-  if (originResult.wasRetry) {
-    lines.push(
-      "Origin без кэша:",
-      `первая попытка ❌ ${originResult.firstFailure.reason}`,
-      "повторная попытка ✅ успешно",
-      ""
-    );
-  }
+//   if (originResult.wasRetry) {
+//     lines.push(
+//       "Origin без кэша:",
+//       `первая попытка ❌ ${originResult.firstFailure.reason}`,
+//       "повторная попытка ✅ успешно",
+//       ""
+//     );
+//   }
 
-  return lines.join("\n");
-}
+//   return lines.join("\n");
+// }
 
 function buildRecoveryMessage(url, previousFailure) {
   const project = getProjectName(url);
@@ -775,19 +801,19 @@ async function processUrl(ctx, browserContext, rawUrl) {
     );
   }
 
-  if (
-    baseResult.wasRetry ||
-    originResult.wasRetry
-  ) {
-    await sendSlack(
-      buildRetryAlert(
-        rawUrl,
-        baseResult,
-        originResult
-      ),
-      SLACK_CHANNEL_ALERT
-    );
-  }
+  // if (
+  //   baseResult.wasRetry ||
+  //   originResult.wasRetry
+  // ) {
+  //   await sendSlack(
+  //     buildRetryAlert(
+  //       rawUrl,
+  //       baseResult,
+  //       originResult
+  //     ),
+  //     SLACK_CHANNEL_ALERT
+  //   );
+  // }
 }
 
 function formatMskTime(date) {
