@@ -37,13 +37,17 @@ const CHECK_INTERVAL_MS = 60_000;
 const ALERT_AFTER_FAILS = 5;
 
 const BACKEND_TIMEOUT_MS = 8_000;
-const FRONTEND_TIMEOUT_MS = 12_000;
+const FRONTEND_TIMEOUT_MS = 15_000;
 const SLACK_TIMEOUT_MS = 8_000;
 
 const MIN_HTML = 1_000;
 const FRONT_MARKER_SELECTOR = "#__nuxt";
 
-const ANUBIS_WAIT_MS = 12_000;
+const ANUBIS_WAIT_MS = 30_000;
+
+// const FRONTEND_READY_TIMEOUT_MS = 30_000;
+
+
 
 if (!URLS || URLS.length === 0) {
   console.error("❌ ERROR: UPTIME_URLS env variable is empty!");
@@ -342,14 +346,12 @@ async function checkFrontendOnce(browserContext, checkedUrl) {
       timeout: FRONTEND_TIMEOUT_MS
     });
 
-    let durationMs = Date.now() - startedAt;
-
     if (!response) {
       return {
         ok: false,
         code: "FRONT_NO_RESPONSE",
         reason: "браузер не получил HTTP-ответ",
-        durationMs,
+        durationMs: Date.now() - startedAt,
         checkedUrl
       };
     }
@@ -362,7 +364,7 @@ async function checkFrontendOnce(browserContext, checkedUrl) {
         code: "FRONT_HTTP_5XX",
         reason: `страница вернула HTTP ${status}`,
         status,
-        durationMs,
+        durationMs: Date.now() - startedAt,
         checkedUrl
       };
     }
@@ -373,17 +375,17 @@ async function checkFrontendOnce(browserContext, checkedUrl) {
         code: "FRONT_HTTP_4XX",
         reason: `страница вернула HTTP ${status}`,
         status,
-        durationMs,
+        durationMs: Date.now() - startedAt,
         checkedUrl
       };
     }
 
     /*
-     * Anubis может сначала отдать challenge-страницу,
-     * а через несколько секунд пропустить на настоящий frontend.
+     * После первого domcontentloaded может быть открыта страница Anubis.
+     * Anubis выполняет challenge и затем переводит браузер
+     * на настоящий frontend.
      *
-     * Ждём появления Nuxt root максимум 8 секунд.
-     * Если сайт открылся сразу — ожидание закончится сразу.
+     * Поэтому просто ждём появления Nuxt-контейнера.
      */
     try {
       await page.locator(FRONT_MARKER_SELECTOR).waitFor({
@@ -391,35 +393,34 @@ async function checkFrontendOnce(browserContext, checkedUrl) {
         timeout: ANUBIS_WAIT_MS
       });
     } catch {
-      // Ничего не возвращаем здесь.
-      // Ниже обычная проверка определит реальный frontend fail.
+      return {
+        ok: false,
+        code: "FRONT_NUXT_MARKER_MISSING",
+        reason:
+          `frontend не загрузился: ${FRONT_MARKER_SELECTOR} ` +
+          `не появился за ${ANUBIS_WAIT_MS / 1000} сек`,
+        status,
+        durationMs: Date.now() - startedAt,
+        checkedUrl
+      };
     }
 
-    // duration теперь учитывает и ожидание Anubis
-    durationMs = Date.now() - startedAt;
-
+    /*
+     * HTML читаем только после появления Nuxt.
+     * Так мы не попадём в page.content()
+     * во время редиректа Anubis.
+     */
     const html = await page.content();
 
     if (!html || html.length < MIN_HTML) {
       return {
         ok: false,
         code: "FRONT_HTML_TOO_SMALL",
-        reason: `HTML слишком маленький: ${html?.length || 0} символов, минимум ${MIN_HTML}`,
+        reason:
+          `HTML слишком маленький: ${html?.length || 0} символов, ` +
+          `минимум ${MIN_HTML}`,
         status,
-        durationMs,
-        checkedUrl
-      };
-    }
-
-    const nuxtRootCount = await page.locator(FRONT_MARKER_SELECTOR).count();
-
-    if (nuxtRootCount === 0) {
-      return {
-        ok: false,
-        code: "FRONT_NUXT_MARKER_MISSING",
-        reason: `HTML не содержит ${FRONT_MARKER_SELECTOR}`,
-        status,
-        durationMs,
+        durationMs: Date.now() - startedAt,
         checkedUrl
       };
     }
@@ -429,7 +430,7 @@ async function checkFrontendOnce(browserContext, checkedUrl) {
       code: "FRONT_OK",
       reason: "OK",
       status,
-      durationMs,
+      durationMs: Date.now() - startedAt,
       checkedUrl
     };
   } catch (error) {
@@ -448,35 +449,15 @@ async function checkFrontendOnce(browserContext, checkedUrl) {
 }
 
 async function checkFrontend(browserContext, checkedUrl) {
-  const first = await checkFrontendOnce(browserContext, checkedUrl);
-
-  if (first.ok) {
-    return {
-      ...first,
-      wasRetry: false,
-      firstFailure: null
-    };
-  }
-
-  log(
-    `[${new Date().toLocaleTimeString("ru-RU")}] ${checkedUrl} → ` +
-      `${first.reason}, retry now…`
+  const result = await checkFrontendOnce(
+    browserContext,
+    checkedUrl
   );
 
-  const retry = await checkFrontendOnce(browserContext, checkedUrl);
-
-  if (retry.ok) {
-    return {
-      ...retry,
-      wasRetry: true,
-      firstFailure: first
-    };
-  }
-
   return {
-    ...retry,
+    ...result,
     wasRetry: false,
-    firstFailure: first
+    firstFailure: null
   };
 }
 
@@ -662,10 +643,15 @@ function logResult(label, result) {
     ? `; первая попытка: ${result.firstFailure.code} — ${result.firstFailure.reason}`
     : "";
 
+  // return (
+  //   `${label}: FAIL — ${result.code} — ${result.reason}` +
+  //   `${firstFailure}`
+  // );
   return (
-    `${label}: FAIL — ${result.code} — ${result.reason}` +
-    `${firstFailure}`
-  );
+  `${label}: FAIL — ${result.code} — ${result.reason}` +
+  ` (${formatDuration(result.durationMs)})` +
+  `${firstFailure}`
+);
 }
 
 async function processUrl(ctx, browserContext, rawUrl) {
@@ -686,16 +672,28 @@ async function processUrl(ctx, browserContext, rawUrl) {
    * 3. /api/v1/healthz
    *    Состояние backend.
    */
-  const [
-    baseResult,
-    originResult,
-    backendResult
-  ] = await Promise.all([
-    checkFrontend(browserContext, baseUrl),
-    checkFrontend(browserContext, originUrl),
-    checkBackend(ctx, baseUrl)
-  ]);
-  
+  // const [
+  //   baseResult,
+  //   originResult,
+  //   backendResult
+  // ] = await Promise.all([
+  //   checkFrontend(browserContext, baseUrl),
+  //   checkFrontend(browserContext, originUrl),
+  //   checkBackend(ctx, baseUrl)
+  // ]);
+  const backendPromise = checkBackend(ctx, baseUrl);
+
+const baseResult = await checkFrontend(
+  browserContext,
+  baseUrl
+);
+
+const originResult = await checkFrontend(
+  browserContext,
+  originUrl
+);
+
+const backendResult = await backendPromise;
 
   stat.checks++;
 
