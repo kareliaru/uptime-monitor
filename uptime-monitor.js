@@ -82,7 +82,8 @@ for (const url of URLS) {
     backend: {
       fail: 0,
       lastCode: null,
-      lastReason: null
+      lastReason: null,
+      technicalStop: 0
     },
 
     baseUrl: {
@@ -293,22 +294,27 @@ async function checkBackend(ctx, rawUrl) {
       };
     }
 
+    if (
+        body?.status === "TECHNICAL_DIFFICULTIES" ||
+        body?.technicalDifficultiesMode === true
+      ) {
+        return {
+          ok: true,
+          technicalStop: true,
+          code: "BACKEND_TECHNICAL_STOP",
+          reason: "техническая остановка",
+          status,
+          durationMs,
+          checkedUrl: healthUrl
+        };
+      }
+
+
     if (!body || body.status !== "OK") {
       return {
         ok: false,
         code: "BACKEND_STATUS_NOT_OK",
         reason: `status: ${body?.status ?? "отсутствует"}`,
-        status,
-        durationMs,
-        checkedUrl: healthUrl
-      };
-    }
-
-    if (body.technicalDifficultiesMode === true) {
-      return {
-        ok: false,
-        code: "BACKEND_TECHNICAL_MODE",
-        reason: "включён режим технических работ",
         status,
         durationMs,
         checkedUrl: healthUrl
@@ -342,7 +348,7 @@ async function checkFrontendOnce(browserContext, checkedUrl) {
 
   try {
     const response = await page.goto(checkedUrl, {
-      waitUntil: "domcontentloaded",
+      waitUntil: "commit",
       timeout: FRONTEND_TIMEOUT_MS
     });
 
@@ -630,7 +636,15 @@ function buildRecoveryMessage(url, previousFailure) {
   );
 }
 
+
 function logResult(label, result) {
+  if (result.technicalStop) {
+    return (
+      `${label}: TECHNICAL STOP — ${result.reason}` +
+      ` (${formatDuration(result.durationMs)})`
+    );
+  }
+
   if (result.ok) {
     const retry = result.wasRetry
       ? `; retry OK после: ${result.firstFailure.reason}`
@@ -643,15 +657,11 @@ function logResult(label, result) {
     ? `; первая попытка: ${result.firstFailure.code} — ${result.firstFailure.reason}`
     : "";
 
-  // return (
-  //   `${label}: FAIL — ${result.code} — ${result.reason}` +
-  //   `${firstFailure}`
-  // );
   return (
-  `${label}: FAIL — ${result.code} — ${result.reason}` +
-  ` (${formatDuration(result.durationMs)})` +
-  `${firstFailure}`
-);
+    `${label}: FAIL — ${result.code} — ${result.reason}` +
+    ` (${formatDuration(result.durationMs)})` +
+    `${firstFailure}`
+  );
 }
 
 async function processUrl(ctx, browserContext, rawUrl) {
@@ -708,6 +718,10 @@ const backendResult = await backendPromise;
   rememberFailure(stat.baseUrl, baseResult);
   rememberFailure(stat.originUrl, originResult);
   rememberFailure(stat.backend, backendResult);
+
+  if (backendResult.technicalStop) {
+    stat.backend.technicalStop++;
+  }
 
   const impact = getFrontendImpact(
     baseResult,
@@ -875,8 +889,17 @@ function buildUrlSummary(url, stat) {
   const backendOk = stat.backend.fail === 0;
 
   // Полностью успешная проверка
+  
   if (baseOk && originOk && backendOk) {
-    let result = `🟢 *${project} — OK*`;
+    let result;
+
+    if (stat.backend.technicalStop > 0) {
+      result =
+        `🟡 *${project} — frontend OK, backend на технической остановке*` +
+        `\nBackend: техническая остановка — ${stat.backend.technicalStop}/${stat.checks}`;
+    } else {
+      result = `🟢 *${project} — OK*`;
+    }
 
     const retryTotal =
       stat.baseUrl.retryOk +
@@ -939,6 +962,12 @@ function buildUrlSummary(url, stat) {
       ` — ${stat.backend.fail} ошибок; последняя: ${stat.backend.lastReason}`
     );
   }
+
+  if (stat.backend.technicalStop > 0) {
+  lines.push(
+    `Backend: техническая остановка — ${stat.backend.technicalStop}/${stat.checks}`
+  );
+}
 
   lines.push(
     `Проблемных циклов: ${stat.problemCycles}/${stat.checks}`
