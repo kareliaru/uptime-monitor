@@ -393,23 +393,65 @@ async function checkFrontendOnce(browserContext, checkedUrl) {
      *
      * Поэтому просто ждём появления Nuxt-контейнера.
      */
+    // try {
+    //   await page.locator(FRONT_MARKER_SELECTOR).waitFor({
+    //     state: "attached",
+    //     timeout: ANUBIS_WAIT_MS
+    //   });
+    // } catch {
+    //   return {
+    //     ok: false,
+    //     code: "FRONT_NUXT_MARKER_MISSING",
+    //     reason:
+    //       `frontend не загрузился: ${FRONT_MARKER_SELECTOR} ` +
+    //       `не появился за ${ANUBIS_WAIT_MS / 1000} сек`,
+    //     status,
+    //     durationMs: Date.now() - startedAt,
+    //     checkedUrl
+    //   };
+    // }
+
     try {
-      await page.locator(FRONT_MARKER_SELECTOR).waitFor({
-        state: "attached",
-        timeout: ANUBIS_WAIT_MS
-      });
-    } catch {
-      return {
-        ok: false,
-        code: "FRONT_NUXT_MARKER_MISSING",
-        reason:
-          `frontend не загрузился: ${FRONT_MARKER_SELECTOR} ` +
-          `не появился за ${ANUBIS_WAIT_MS / 1000} сек`,
-        status,
-        durationMs: Date.now() - startedAt,
-        checkedUrl
-      };
-    }
+  await page.locator(FRONT_MARKER_SELECTOR).waitFor({
+    state: "attached",
+    timeout: ANUBIS_WAIT_MS
+  });
+} catch {
+  let debug = {};
+
+  try {
+    debug = await page.evaluate(() => ({
+      url: location.href,
+      title: document.title,
+      hasNuxt: Boolean(document.querySelector("#__nuxt")),
+      dataProduct:
+        document.documentElement.getAttribute("data-product"),
+      htmlLength:
+        document.documentElement.outerHTML.length,
+      bodyText:
+        document.body?.innerText?.slice(0, 200) || ""
+    }));
+  } catch (error) {
+    debug = {
+      error: error.message
+    };
+  }
+
+  console.log(
+    `FRONT DEBUG ${checkedUrl}: ${JSON.stringify(debug)}`
+  );
+
+  return {
+    ok: false,
+    code: "FRONT_NUXT_MARKER_MISSING",
+    reason:
+      `frontend не загрузился: ${FRONT_MARKER_SELECTOR} ` +
+      `не появился за ${ANUBIS_WAIT_MS / 1000} сек`,
+    status,
+    durationMs: Date.now() - startedAt,
+    checkedUrl
+  };
+}
 
     /*
      * HTML читаем только после появления Nuxt.
