@@ -1020,11 +1020,24 @@ export async function startUptimeMonitor({ urlsEnv, version }) {
     try {
       /*
        * Все обменники
-       * проверяются параллельно.
+       * проверяются параллельно по 2 за раз.
        */
-      const results = await Promise.allSettled(
-        URLS.map((url) => processUrl(ctx, browserContext, url)),
-      );
+      // const results = await Promise.allSettled(
+      //   URLS.map((url) => processUrl(ctx, browserContext, url)),
+      // );
+
+      const MAX_PARALLEL_SITES = 2;
+      const results = [];
+
+      for (let i = 0; i < URLS.length; i += MAX_PARALLEL_SITES) {
+        const batch = URLS.slice(i, i + MAX_PARALLEL_SITES);
+
+        const batchResults = await Promise.allSettled(
+          batch.map((url) => processUrl(ctx, browserContext, url)),
+        );
+
+        results.push(...batchResults);
+      }
 
       results.forEach((result, index) => {
         if (result.status === "rejected") {

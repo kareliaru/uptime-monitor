@@ -36,12 +36,11 @@
 ## Локальный запуск
 ```bash
 #все три теста за раз 
-node uptime-monitor-A.js &
-sleep 5
-node uptime-monitor-B.js &
-sleep 5
-node uptime-monitor-C.js &
-wait
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "node uptime-monitor-A.js"
+Start-Sleep -Seconds 20
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "node uptime-monitor-B.js"
+Start-Sleep -Seconds 20
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "node uptime-monitor-C.js"
 
 #отдельный проект
 node uptime-monitor-socket.js
