@@ -17,11 +17,11 @@ uptime_monitor:
 
     - echo "Starting uptime monitor A..."
     - node uptime-monitor-A.js 2>&1 | tee uptime-A.log &
-    - sleep 5
+    - sleep 20
 
     - echo "Starting uptime monitor B..."
     - node uptime-monitor-B.js 2>&1 | tee uptime-B.log &
-    - sleep 5
+    - sleep 20
 
     - echo "Starting uptime monitor C..."
     - node uptime-monitor-C.js 2>&1 | tee uptime-C.log &
