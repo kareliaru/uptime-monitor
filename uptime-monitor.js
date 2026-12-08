@@ -979,7 +979,7 @@ export async function startUptimeMonitor({ urlsEnv, version }) {
       };
     }
 
-    fs.writeFileSync("hourly-summary.json", JSON.stringify(json, null, 2));
+    fs.writeFileSync(`hourly-summary-${version}.json`, JSON.stringify(json, null, 2));
 
     await sendSlack(summary.trim(), SLACK_CHANNEL_SUMMARY);
 

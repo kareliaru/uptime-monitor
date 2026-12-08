@@ -1,11 +1,11 @@
 {
   "name": "uptime-monitoring",
   "version": "1.0.0",
-  "description": "Cloudflare-safe uptime monitor for Quickex / Revbit / Swapgate",
+  "description": "HTTP and browser uptime monitoring with Playwright and Slack alerts",
   "main": "uptime-monitor.js",
   "type": "module",
   "scripts": {
-    "start": "node uptime-monitor.js"
+    "start": "node uptime-monitor-A.js"
   },
   "dependencies": {
   "dotenv": "^16.4.5",
